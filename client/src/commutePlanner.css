@@ -1,0 +1,242 @@
+.saved-page {
+    --saved-control-radius: 12px;
+    --saved-fill: #202731;
+    --saved-muted: var(--app-muted, #a9b4c2);
+}
+.saved-page button {
+    cursor: pointer;
+}
+.saved-page button:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+.saved-page :is(button, input):focus-visible {
+    outline: 2px solid var(--app-accent);
+    outline-offset: 3px;
+}
+.saved-page
+    :is(
+        .app-primary,
+        .saved-card__action,
+        .saved-card__remove,
+        .commute-notice,
+        .saved-refresh
+    ) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-height: 44px;
+    margin: 0;
+}
+.saved-page svg {
+    flex: none;
+}
+.saved-leg-head,
+.saved-leg-actions,
+.saved-line-chain {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+.saved-toolbar {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.85rem;
+}
+.saved-form,
+.saved-form label,
+.saved-card,
+.commute-option {
+    display: grid;
+    gap: 0.75rem;
+}
+.saved-form label {
+    min-width: 0;
+    gap: 0.35rem;
+    font-weight: 600;
+}
+.saved-form input {
+    min-width: 0;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.8rem;
+    border: 1px solid var(--app-border);
+    border-radius: 0.75rem;
+    background: var(--saved-fill);
+    color: inherit;
+    font: inherit;
+    color-scheme: dark;
+}
+.saved-page .saved-commutes {
+    display: grid;
+    gap: 1rem;
+    margin: 0;
+}
+.saved-commutes .app-panel {
+    margin: 0;
+}
+.saved-card__heading {
+    display: grid;
+    grid-template-columns: 2rem minmax(0, 1fr) 44px;
+    grid-template-areas: "marker text remove" ". action action";
+    align-items: start;
+    gap: 0.65rem 0.85rem;
+}
+.saved-card__marker {
+    grid-area: marker;
+}
+.saved-trip-marker {
+    width: 2rem;
+    height: 2rem;
+    display: grid;
+    place-items: center;
+    background: var(--saved-fill);
+    color: var(--app-accent);
+    border-radius: 50%;
+}
+.saved-card__text {
+    grid-area: text;
+    overflow-wrap: anywhere;
+}
+.saved-card .saved-card__text h2 {
+    margin: 0;
+    line-height: 1.35;
+}
+.saved-card .saved-card__text p {
+    margin: 0.2rem 0 0;
+}
+.saved-card__action {
+    grid-area: action;
+}
+.saved-card__remove {
+    grid-area: remove;
+    width: 44px;
+    padding: 0;
+}
+.saved-page :is(.saved-card__action, .saved-refresh) {
+    padding: 0.45rem 0.85rem;
+    font: inherit;
+    font-weight: 600;
+    color: inherit;
+    border: 1px solid var(--app-border);
+    background: var(--saved-fill);
+    justify-self: start;
+}
+.saved-page :is(.saved-card__remove, .commute-notice) {
+    font: inherit;
+    border: 0;
+    background: transparent;
+    color: var(--saved-muted);
+}
+.saved-page .saved-card__remove:hover,
+.saved-page .saved-card__remove:focus-visible {
+    color: #ffae9d;
+    background: var(--saved-fill);
+}
+.saved-page button {
+    border-radius: var(--saved-control-radius);
+}
+.saved-page .saved-card__action:hover {
+    border-color: var(--app-accent);
+}
+.saved-leg-head strong {
+    color: var(--saved-muted);
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+.saved-stamp {
+    color: var(--saved-muted);
+}
+.saved-choices {
+    display: grid;
+    gap: 0.6rem;
+}
+.saved-choices:empty {
+    display: none;
+}
+.commute-choice {
+    min-width: 0;
+    display: grid;
+    align-content: start;
+    gap: 0.65rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--app-border);
+    border-radius: var(--saved-control-radius);
+    color: inherit;
+    background: var(--saved-fill);
+    text-align: start;
+    font: inherit;
+}
+.commute-choice small,
+.saved-line-chain svg {
+    color: var(--saved-muted);
+}
+.commute-choice:enabled:hover {
+    border-color: var(--app-accent);
+}
+.saved-route-detail-title {
+    margin: 0;
+    font-size: 1rem;
+}
+.saved-line {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 2rem;
+    block-size: 2rem;
+    flex: 0 0 2rem;
+    border-radius: 50%;
+    background: var(--route-color);
+    color: var(--route-text-color);
+    font:
+        800 0.95rem/1 system-ui,
+        sans-serif;
+}
+.commute-option {
+    border-top: 1px solid var(--app-border);
+    padding-top: 1rem;
+}
+.saved-leg-stop {
+    display: grid;
+    grid-template-columns: 3rem minmax(0, 1fr) auto;
+    gap: 0.5rem;
+    align-items: baseline;
+}
+.saved-leg-stop strong {
+    overflow-wrap: anywhere;
+}
+.saved-leg-stop span,
+.saved-leg-stop time {
+    font-size: 0.85rem;
+    color: var(--saved-muted);
+}
+.saved-page .saved-leg-actions .app-primary {
+    background: var(--saved-fill);
+    color: inherit;
+}
+.saved-page .commute-notice {
+    color: var(--app-accent);
+}
+@media (min-width: 760px) {
+    .saved-form {
+        grid-template-columns: 1fr 1fr auto;
+        align-items: end;
+    }
+    .saved-choices {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (max-width: 520px) {
+    .saved-leg-stop {
+        grid-template-columns: 2.6rem minmax(0, 1fr);
+        row-gap: 0.15rem;
+    }
+    .saved-leg-stop time {
+        grid-column: 2;
+    }
+}

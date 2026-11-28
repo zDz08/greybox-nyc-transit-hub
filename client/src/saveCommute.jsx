@@ -3,44 +3,55 @@ import { useAccount } from "./accountContext.jsx";
 
 export default function SaveCommute({ commute, onSignIn }) {
     const { session, mutation, reloadProfile, changeSavedCommute } = useAccount();
-    const [notice, setNotice] = useState("");
+    const [notice, setNotice] = useState(null);
 
     const saved = Boolean(
         session.profile?.savedCommutes?.some((item) => item.id === commute.id)
     );
+    const atLimit = session.status === "ready" &&
+        session.profile.savedCommutes.length >= session.profile.savedCommuteLimit;
     const needsRetry = session.status === "error";
     const disabled =
         session.status === "loading" ||
         session.status === "unavailable" ||
         mutation.busy;
+    const limitRejected = mutation.errorCode === "SAVED_COMMUTE_LIMIT";
+    const message = notice?.text ?? (limitRejected && mutation.commuteId === commute.id
+        ? "Saved limit reached"
+        : "");
 
     useEffect(() => {
         if (!notice) return;
-        const timer = setTimeout(() => setNotice(""), 2000);
+        const timer = setTimeout(() => setNotice(null), 2000);
         return () => clearTimeout(timer);
     }, [notice]);
 
     async function handleClick() {
-        setNotice("");
+        setNotice(null);
 
         if (needsRetry) return reloadProfile();
         if (!session.user) return onSignIn();
+        if (atLimit && !saved) {
+            setNotice({ text: "Saved limit reached" });
+            return;
+        }
 
         const success = await changeSavedCommute(commute, saved);
         if (success) {
-            setNotice(saved ? "Commute removed" : "Commute saved");
+            setNotice({ text: saved ? "Commute removed" : "Commute saved" });
         }
     }
 
     const label = needsRetry ? "Retry loading saved commutes" :
         session.status === "unavailable" ? "Accounts unavailable" :
         !session.user ? "Sign in to save this commute" :
+        saved ? "Remove from Saved" :
         `Save commute: ${commute.stationName}, ${commute.routeId}, ${commute.directionLabel}`;
 
     return (
         <div className="commute-favorite">
             <span className="commute-favorite__notice" role="status">
-                {notice}
+                {message}
             </span>
 
             <button
@@ -70,7 +81,7 @@ export default function SaveCommute({ commute, onSignIn }) {
                 )}
             </button>
 
-            {mutation.error && <small role="alert">{mutation.error}</small>}
+            {mutation.error && !limitRejected && <small role="alert">{mutation.error}</small>}
         </div>
     );
 }

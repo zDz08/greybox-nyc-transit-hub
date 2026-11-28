@@ -1,3 +1,4 @@
+import { clearUserResults, forgetResults, initResults } from "./commuteResultsCache.js";
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "./firebaseAuth.js";
@@ -19,7 +20,11 @@ async function accountRequest(user, path, options = {}) {
         },
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error?.message || "Could not load your account.");
+    if (!response.ok) {
+        const error = new Error(result.error?.message || "Could not load your account.");
+        error.code = result.error?.code;
+        throw error;
+    }
     if (result.data?.uid !== user.uid) throw new Error("Could not verify your account.");
     return result.data;
 }
@@ -28,6 +33,7 @@ export function AccountProvider({ children }) {
     const [session, setSession] = useState({ status: auth ? "loading" : "unavailable", user: null });
     const [retry, setRetry] = useState(0);
     const [mutation, setMutation] = useState({ busy: false, error: "" });
+    const cacheOwner = useRef(null);
     const sessionVersion = useRef(0);
     const pendingMutation = useRef(null);
 
@@ -36,6 +42,11 @@ export function AccountProvider({ children }) {
         let controller;
 
         const unsubscribe = onAuthStateChanged(auth, async (user) => {
+            if (cacheOwner.current && cacheOwner.current !== user?.uid) {
+                clearUserResults(cacheOwner.current);
+            }
+            cacheOwner.current = user?.uid ?? null;
+            if (user) initResults(user.uid);
             const version = ++sessionVersion.current;
             controller?.abort();
             pendingMutation.current = null;
@@ -85,12 +96,20 @@ export function AccountProvider({ children }) {
                 }
             );
             if (version === sessionVersion.current) {
+                if (remove) forgetResults(session.user.uid, commute.id);
                 setSession({ ...session, profile });
                 return true;
             }
-        } catch {
+        } catch (error) {
             if (version === sessionVersion.current) {
-                setMutation({ busy: false, error: "Could not update your saved commutes. Please try again." });
+                setMutation({
+                    busy: false,
+                    errorCode: error.code,
+                    commuteId: commute.id,
+                    error: error.code === "SAVED_COMMUTE_LIMIT"
+                        ? error.message
+                        : "Could not update your saved commutes. Please try again.",
+                });
             }
         } finally {
             if (pendingMutation.current === operation) {

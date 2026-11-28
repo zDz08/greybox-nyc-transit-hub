@@ -232,4 +232,37 @@ test("Firebase accounts own persistent MongoDB profiles and saved commutes", asy
         assert.equal((await request("GET", "/users/me", owner)).body.data.savedCommutes.length, 2);
         assert.equal((await fetch(`${baseUrl}/transit/stations`)).status, 200);
     });
+
+    await t.test("different saved item types share an atomic 30-item limit", async () => {
+        const entries = Array.from({ length: 29 }, (_, i) => ({
+            id: `pair-A${i}:B`,
+            origin: { id: `A${i}`, name: `Station ${i}` },
+            destination: { id: "B", name: "Station B" },
+        }));
+        await users.updateOne(
+            { _id: owner.localId },
+            { $set: { savedCommutes: entries } },
+        );
+
+        const south = { ...commute, stopId: "R16S" };
+        const southPath = "/users/me/saved-commutes/R16%3AN%3AR16S";
+        const requests = [[commutePath, commute], [southPath, south]];
+        const responses = await Promise.all(
+            requests.map(([path, body]) => request("PUT", path, owner, body)),
+        );
+        assert.deepEqual(responses.map(({ status }) => status).sort(), [200, 409]);
+        assert.equal(responses.find(({ status }) => status === 409).body.error.code, "SAVED_COMMUTE_LIMIT");
+        const saved = responses.find(({ status }) => status === 200).body.data;
+        assert.equal(saved.savedCommuteLimit, 30);
+        assert.equal(saved.savedCommutes.length, 30);
+
+        const [path, body] = requests[responses.findIndex(({ status }) => status === 200)];
+        const duplicate = await request("PUT", path, owner, body);
+        assert.equal(duplicate.status, 200);
+        assert.equal(duplicate.body.data.savedCommutes.length, 30);
+
+        assert.equal((await request("DELETE", path, owner)).status, 200);
+        const [blockedPath, blockedBody] = requests[responses.findIndex(({ status }) => status === 409)];
+        assert.equal((await request("PUT", blockedPath, owner, blockedBody)).status, 200);
+    });
 });
