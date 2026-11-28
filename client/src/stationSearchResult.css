@@ -1,0 +1,18 @@
+.station-search-result {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+
+.station-search-result__name {
+    margin-inline-end: 0.25rem;
+    overflow-wrap: anywhere;
+}
+
+.station-search-result .transit-line-badge {
+    inline-size: 1.375rem;
+    block-size: 1.375rem;
+    flex: 0 0 1.375rem;
+    font-size: 0.75rem;
+}

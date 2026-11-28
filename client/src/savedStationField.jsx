@@ -1,5 +1,5 @@
 import React, { useId, useRef, useState } from "react";
-import { LineBadge } from "./savedTransitUi.jsx";
+import StationSearchResult from "./stationSearchResult.jsx";
 import { matchingStations } from "./stationSearch.js";
 
 export default function SavedStationField({ title, catalog, selected, onSelect }) {
@@ -46,16 +46,13 @@ export default function SavedStationField({ title, catalog, selected, onSelect }
                     <div className="station-search__results-header">Matching Stations ({matches.length})</div>
                     {!matches.length && <p>No stations found.</p>}
                     {matches.map(station => (
-                        <button className="saved-station-result" key={station.id} type="button" onClick={() => {
+                        <button key={station.id} type="button" onClick={() => {
                             onSelect(station);
                             setQuery(station.name);
                             input.current.focus();
                             setOpen(false);
                         }}>
-                            <span>{station.name}</span>
-                            {station.routes.map(routeId => (
-                                <LineBadge key={routeId} id={routeId} />
-                            ))}
+                            <StationSearchResult name={station.name} routeIds={station.routes} />
                         </button>
                     ))}
                 </div>

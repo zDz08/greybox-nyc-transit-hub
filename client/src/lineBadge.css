@@ -1,0 +1,13 @@
+.transit-line-badge {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 2rem;
+    block-size: 2rem;
+    flex: 0 0 2rem;
+    border-radius: 50%;
+    background: var(--route-color);
+    color: var(--route-text-color);
+    font:
+        800 0.95rem/1 system-ui,
+        sans-serif;
+}

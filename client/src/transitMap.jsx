@@ -1,3 +1,4 @@
+import StationSearchResult from "./stationSearchResult.jsx";
 import { matchingStations } from "./stationSearch.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
@@ -115,6 +116,7 @@ export default function TransitMap({ requestedCommute, onSignIn, onOpenAlerts })
     const [query, setQuery] = useState("");
     const [searchOpen, setSearchOpen] = useState(false);
     const searchRef = useRef(null);
+    const accessibilityControlRef = useRef(null);
     const [accessibilityMode, setAccessibilityMode] = useState(false);
     const [showAccessibilityOptions, setShowAccessibilityOptions] = useState(false);
     const [adaOnly, setAdaOnly] = useState(false);
@@ -182,24 +184,29 @@ export default function TransitMap({ requestedCommute, onSignIn, onOpenAlerts })
     }
 
     useEffect(() => {
-        if (!searchOpen) return;
+        if (!searchOpen && !showAccessibilityOptions) return;
 
         function handlePointerDown(event) {
             const root = searchRef.current;
-            if (!root || !(event.target instanceof Element)) return;
+            if (!(event.target instanceof Element)) return;
 
             const insideSearch =
-                root.contains(event.target) &&
+                root?.contains(event.target) &&
                 event.target.closest('input[type="search"], .station-search__results');
 
-            if (!insideSearch) setSearchOpen(false);
+            if (searchOpen && !insideSearch) setSearchOpen(false);
+
+            const accessibilityControl = accessibilityControlRef.current;
+            if (showAccessibilityOptions && accessibilityControl && !accessibilityControl.contains(event.target)) {
+                setShowAccessibilityOptions(false);
+            }
         }
 
         document.addEventListener("pointerdown", handlePointerDown, true);
         return () => {
             document.removeEventListener("pointerdown", handlePointerDown, true);
         };
-    }, [searchOpen]);
+    }, [searchOpen, showAccessibilityOptions]);
 
     useEffect(() => {
         if (!requestedCommute || stationStatus !== "ready" || openedCommuteRef.current === requestedCommute) return;
@@ -910,6 +917,7 @@ export default function TransitMap({ requestedCommute, onSignIn, onOpenAlerts })
                         />
                         <div
                             className="accessibility-control"
+                            ref={accessibilityControlRef}
                             onKeyDown={(event) => {
                                 if (event.key === "Escape") {
                                     setShowAccessibilityOptions(false);
@@ -1016,6 +1024,11 @@ export default function TransitMap({ requestedCommute, onSignIn, onOpenAlerts })
                                         station.properties.routes ??
                                         [];
 
+                                    const accessibilityLabels = [
+                                        effectiveAdaOnly && status && (ADA_LABELS[status] ?? status),
+                                        !outageKnown ? "Status unavailable" : hasOutage && "Outage",
+                                    ].filter(Boolean);
+
                                     return (
                                         <button
                                             key={station.properties.id}
@@ -1027,22 +1040,13 @@ export default function TransitMap({ requestedCommute, onSignIn, onOpenAlerts })
                                                     setSearchOpen(false);
                                                 }}
                                         >
-                                            <span>
-                                                {station.properties.name}
-                                                {rowRoutes.length > 0
-                                                    ? ` (${rowRoutes.join(", ")})`
-                                                    : ""}
-                                            </span>
-                                            {accessibilityMode && (
-                                                <span>
-                                                    {effectiveAdaOnly && status
-                                                        ? ` · ${ADA_LABELS[status] ?? status}`
-                                                        : ""}
-                                                    {!outageKnown
-                                                        ? " · Status unavailable"
-                                                        : hasOutage
-                                                            ? " · Outage"
-                                                            : ""}
+                                            <StationSearchResult
+                                                name={station.properties.name}
+                                                routeIds={rowRoutes}
+                                            />
+                                            {accessibilityMode && accessibilityLabels.length > 0 && (
+                                                <span className="station-search__accessibility">
+                                                    {accessibilityLabels.join(" · ")}
                                                 </span>
                                             )}
                                         </button>

@@ -121,6 +121,12 @@ body {
   background: #2b3542;
 }
 
+.station-search__accessibility {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+}
+
 .station-search__results p {
   margin: 12px 16px;
 }

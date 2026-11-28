@@ -1,17 +1,4 @@
 import React from "react";
-import { getRouteStyle } from "./routeColors.js";
-
-export function LineBadge({ id }) {
-    const style = getRouteStyle(id);
-    if (["#009952", "#EB6800", "#799534", "#7C858C"].includes(style["--route-color"])) {
-        style["--route-text-color"] = "#090c10";
-    }
-    return (
-        <span className="saved-line" role="img" aria-label={`Line ${id}`} style={style}>
-            {id}
-        </span>
-    );
-}
 
 const paths = {
     route: "M6 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM6 7v5h12v5",

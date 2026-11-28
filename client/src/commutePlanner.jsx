@@ -1,5 +1,6 @@
 import SavedStationField from "./savedStationField.jsx";
-import { LineBadge, SavedCard, SavedIcon } from "./savedTransitUi.jsx";
+import { LineBadge } from "./lineBadge.jsx";
+import { SavedCard, SavedIcon } from "./savedTransitUi.jsx";
 import { readResults, writeResults } from "./commuteResultsCache.js";
 import React, { useEffect, useRef, useState } from "react";
 import { useAccount } from "./accountContext.jsx";

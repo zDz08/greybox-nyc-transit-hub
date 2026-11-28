@@ -1,6 +1,7 @@
 import React from "react";
 import { useAccount } from "./accountContext.jsx";
-import { LineBadge, SavedCard, SavedIcon } from "./savedTransitUi.jsx";
+import { LineBadge } from "./lineBadge.jsx";
+import { SavedCard, SavedIcon } from "./savedTransitUi.jsx";
 
 import { CommutePlanner, SavedItinerary } from "./commutePlanner.jsx";
 

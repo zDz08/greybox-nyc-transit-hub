@@ -184,19 +184,6 @@
     margin: 0;
     font-size: 1rem;
 }
-.saved-line {
-    display: inline-grid;
-    place-items: center;
-    inline-size: 2rem;
-    block-size: 2rem;
-    flex: 0 0 2rem;
-    border-radius: 50%;
-    background: var(--route-color);
-    color: var(--route-text-color);
-    font:
-        800 0.95rem/1 system-ui,
-        sans-serif;
-}
 .commute-option {
     border-top: 1px solid var(--app-border);
     padding-top: 1rem;
@@ -253,23 +240,4 @@
     z-index: 4;
     top: 100%;
     left: 0;
-}
-
-.saved-station-field button.saved-station-result {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.25rem;
-}
-
-.saved-station-result > :first-child {
-    margin-inline-end: 0.25rem;
-    overflow-wrap: anywhere;
-}
-
-.saved-station-result .saved-line {
-    inline-size: 1.375rem;
-    block-size: 1.375rem;
-    flex: 0 0 1.375rem;
-    font-size: 0.75rem;
 }
