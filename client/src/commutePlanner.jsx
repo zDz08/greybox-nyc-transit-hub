@@ -1,5 +1,6 @@
+import { LineBadge, SavedCard, SavedIcon } from "./savedTransitUi.jsx";
 import { readResults, writeResults } from "./commuteResultsCache.js";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useAccount } from "./accountContext.jsx";
 import { useServiceAlerts } from "./serviceAlertsContext.jsx";
 import "./commutePlanner.css";
@@ -29,10 +30,6 @@ async function readPlanner(query, signal) {
 function transferLabel(count) {
     if (count === 0) return "Direct";
     return count === 1 ? "1 transfer" : `${count} transfers`;
-}
-
-function legText(leg) {
-    return leg.routeId + " · " + leg.board.name + " → " + leg.exit.name;
 }
 
 function endpoints(commute) {
@@ -89,26 +86,30 @@ export function CommutePlanner() {
     }
 
     return (
-        <section className="app-panel commute-planner">
-            <button
-                className="app-primary"
-                type="button"
-                aria-expanded={open}
-                onClick={() => {
-                    if (open) {
-                        setFrom("");
-                        setTo("");
-                    }
-                    setError("");
-                    setOpen(!open);
-                }}
-            >
-                {open ? "Cancel" : "Add commute"}
-            </button>
+        <section className="saved-builder">
+            <div className="saved-toolbar">
+                <h2 className="app-section-label">Your collection</h2>
+                <button
+                    className="app-primary"
+                    type="button"
+                    aria-expanded={open}
+                    onClick={() => {
+                        if (open) {
+                            setFrom("");
+                            setTo("");
+                        }
+                        setError("");
+                        setOpen(!open);
+                    }}
+                >
+                    <SavedIcon name={open ? "close" : "add"} />{" "}
+                    {open ? "Cancel" : "Add commute"}
+                </button>
+            </div>
             {open && error && <p role="alert">{error}</p>}
             {open && !error && !catalog && <p role="status">Loading stations…</p>}
             {open && catalog && (
-                <form onSubmit={saveStations}>
+                <form className="app-panel saved-form" onSubmit={saveStations}>
                     {[
                         ["From", from, setFrom],
                         ["To", to, setTo],
@@ -121,6 +122,13 @@ export function CommutePlanner() {
                                 value={value}
                                 onChange={(event) => update(event.target.value)}
                             />
+                            {(title === "From" ? start : end) && (
+                                <span className="saved-line-chain">
+                                    {(title === "From" ? start : end).routes.map((id) => (
+                                        <LineBadge key={id} id={id} />
+                                    ))}
+                                </span>
+                            )}
                         </label>
                     ))}
                     <datalist id="commute-stations">
@@ -153,6 +161,22 @@ export function SavedItinerary({ plan, onOpen, onOpenAlerts }) {
     const [refresh, setRefresh] = useState(false);
     const [retryToken, setRetryToken] = useState(0);
     const options = snapshot?.routes;
+    const actionRef = useRef(null);
+    const choicesRef = useRef(null);
+    const returnFocusTo = useRef(null);
+
+    useEffect(() => {
+        if (selected) {
+            actionRef.current?.focus();
+        } else if (returnFocusTo.current) {
+            const choices = choicesRef.current?.querySelectorAll("button");
+            const previous = [...(choices ?? [])].find(
+                (button) => button.dataset.routeOption === returnFocusTo.current,
+            );
+            (previous ?? actionRef.current)?.focus();
+            returnFocusTo.current = null;
+        }
+    }, [selected]);
 
     useEffect(() => {
         if (!open) return;
@@ -187,26 +211,60 @@ export function SavedItinerary({ plan, onOpen, onOpenAlerts }) {
     }, [open, origin.id, destination.id, uid, plan.id, refresh, retryToken]);
 
     return (
-        <li className="app-panel commute-planner">
-            <h2>
-                {origin.name} → {destination.name}
-            </h2>
-            <button
-                type="button"
-                className="app-primary"
-                aria-expanded={open}
-                onClick={() => {
-                    setError("");
-                    setRefresh(false);
-                    setOpen(!open);
-                }}
-            >
-                {open ? "Hide routes" : "View routes"}
-            </button>
-            {open && (
+        <SavedCard
+            marker={
+                <span className="saved-trip-marker">
+                    <SavedIcon name="route" />
+                </span>
+            }
+            title={origin.name}
+            subtitle={`To ${destination.name}`}
+            action={
+                selected ? (
+                    <>
+                        <SavedIcon name="back" /> Back to routes
+                    </>
+                ) : (
+                    <>
+                        <SavedIcon name={open ? "up" : "down"} />{" "}
+                        {open ? "Hide routes" : "View routes"}
+                    </>
+                )
+            }
+            actionRef={actionRef}
+            expanded={selected ? undefined : open}
+            onAction={() => {
+                if (selected) {
+                    returnFocusTo.current = selected.id;
+                    setSelected(null);
+                    return;
+                }
+                setError("");
+                setRefresh(false);
+                setOpen(!open);
+            }}
+            removeLabel={`Remove commute from ${origin.name} to ${destination.name}`}
+            busy={mutation.busy}
+            onRemove={() => void changeSavedCommute(plan, true)}
+        >
+            {open && selected && (
+                <>
+                    <h3 className="saved-route-detail-title">{selected.labels.join(" · ")}</h3>
+                    <ItineraryDetails
+                        plan={selected}
+                        onOpen={onOpen}
+                        onOpenAlerts={onOpenAlerts}
+                    />
+                </>
+            )}
+            {open && !selected && (
                 <>
                     {error && <p role="alert">{error}</p>}
-                    {snapshot && <small>Calculated {formatTime(snapshot.generatedAt)}</small>}
+                    {snapshot && (
+                        <small className="saved-stamp">
+                            Generated {formatTime(snapshot.generatedAt)}
+                        </small>
+                    )}
                     {loading && <p role="status">Finding routes…</p>}
                     {options?.length === 0 && (
                         <p>No scheduled trip arrives in the next 12 hours.</p>
@@ -214,7 +272,7 @@ export function SavedItinerary({ plan, onOpen, onOpenAlerts }) {
                     {(options || error) && (
                         <button
                             type="button"
-                            className="saved-commute__remove"
+                            className="saved-refresh"
                             disabled={loading}
                             onClick={() => {
                                 setError("");
@@ -222,43 +280,39 @@ export function SavedItinerary({ plan, onOpen, onOpenAlerts }) {
                                 setRetryToken((previous) => previous + 1);
                             }}
                         >
+                            <SavedIcon name="refresh" />{" "}
                             {error ? "Try again" : "Regenerate routes"}
                         </button>
                     )}
-                    {options?.map((option) => (
-                        <button
-                            key={option.id}
-                            type="button"
-                            className="commute-choice"
-                            aria-pressed={selected?.id === option.id}
-                            onClick={() => setSelected(option)}
-                        >
-                            <strong>{option.labels.join(" · ")}</strong>
-                            <span>{option.legs.map((leg) => leg.routeId).join(" → ")}</span>
-                            <small>
-                                Arrive {formatTime(option.arrivalAt)} ·{" "}
-                                {transferLabel(option.legs.length - 1)}
-                            </small>
-                        </button>
-                    ))}
-                    {selected && (
-                        <ItineraryDetails
-                            plan={selected}
-                            onOpen={onOpen}
-                            onOpenAlerts={onOpenAlerts}
-                        />
-                    )}
+                    <div className="saved-choices" ref={choicesRef}>
+                        {options?.map((option) => (
+                            <button
+                                key={option.id}
+                                type="button"
+                                className="commute-choice"
+                                data-route-option={option.id}
+                                disabled={loading}
+                                onClick={() => setSelected(option)}
+                            >
+                                <strong>{option.labels.join(" · ")}</strong>
+                                <span className="saved-line-chain">
+                                    {option.legs.map((leg, index) => (
+                                        <React.Fragment key={index}>
+                                            {index > 0 && <SavedIcon name="arrow" />}
+                                            <LineBadge id={leg.routeId} />
+                                        </React.Fragment>
+                                    ))}
+                                </span>
+                                <small>
+                                    Arrive {formatTime(option.arrivalAt)} ·{" "}
+                                    {transferLabel(option.legs.length - 1)}
+                                </small>
+                            </button>
+                        ))}
+                    </div>
                 </>
             )}
-            <button
-                type="button"
-                className="saved-commute__remove"
-                disabled={mutation.busy}
-                onClick={() => void changeSavedCommute(plan, true)}
-            >
-                Remove commute
-            </button>
-        </li>
+        </SavedCard>
     );
 }
 
@@ -282,27 +336,40 @@ function ItineraryDetails({ plan, onOpen, onOpenAlerts }) {
                     : "upcoming";
                 return (
                     <div key={i} className="commute-option">
-                        <strong>{legText(leg)}</strong>
-                        <small>
-                            Board {formatTime(leg.departureAt)} · Exit{" "}
-                            {formatTime(leg.arrivalAt)}
-                        </small>
-                        <button
-                            type="button"
-                            className="app-primary"
-                            onClick={() => onOpen(mapSelection)}
-                        >
-                            View boarding station
-                        </button>
-                        {lineAlerts.length > 0 && (
+                        <div className="saved-leg-head">
+                            <LineBadge id={leg.routeId} />
+                            <strong>Leg {i + 1}</strong>
+                        </div>
+                        <div className="saved-leg-stop">
+                            <span>Board</span>
+                            <strong>{leg.board.name}</strong>
+                            <time dateTime={leg.departureAt}>
+                                {formatTime(leg.departureAt)}
+                            </time>
+                        </div>
+                        <div className="saved-leg-stop">
+                            <span>Exit</span>
+                            <strong>{leg.exit.name}</strong>
+                            <time dateTime={leg.arrivalAt}>{formatTime(leg.arrivalAt)}</time>
+                        </div>
+                        <div className="saved-leg-actions">
                             <button
-                                className="commute-notice"
                                 type="button"
-                                onClick={() => onOpenAlerts(leg.routeId, tab)}
+                                className="app-primary"
+                                onClick={() => onOpen(mapSelection)}
                             >
-                                Service alerts · {leg.routeId} ›
+                                <SavedIcon name="pin" /> View boarding station
                             </button>
-                        )}
+                            {lineAlerts.length > 0 && (
+                                <button
+                                    className="commute-notice"
+                                    type="button"
+                                    onClick={() => onOpenAlerts(leg.routeId, tab)}
+                                >
+                                    <SavedIcon name="alert" /> Service alerts
+                                </button>
+                            )}
+                        </div>
                     </div>
                 );
             })}

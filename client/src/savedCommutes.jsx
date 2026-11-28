@@ -1,6 +1,6 @@
 import React from "react";
 import { useAccount } from "./accountContext.jsx";
-import { getRouteStyle } from "./routeColors.js";
+import { LineBadge, SavedCard, SavedIcon } from "./savedTransitUi.jsx";
 
 import { CommutePlanner, SavedItinerary } from "./commutePlanner.jsx";
 
@@ -36,6 +36,7 @@ export default function SavedCommutes({ onOpen, onSignIn, onExplore, onOpenAlert
             {mutation.error && <p role="alert">{mutation.error}</p>}
             {commutes.length === 0 ? (
                 <div className="app-panel app-empty">
+                    <h2>Your saved trips start here</h2>
                     <p>Add a commute above, or save a direction from the map.</p>
                     <button type="button" className="app-primary" onClick={onExplore}>
                         Explore the map
@@ -52,38 +53,21 @@ export default function SavedCommutes({ onOpen, onSignIn, onExplore, onOpenAlert
                                 onOpenAlerts={onOpenAlerts}
                             />
                         ) : (
-                            <li className="app-panel saved-commute" key={commute.id}>
-                                <span
-                                    className="route-badge saved-commute__line"
-                                    style={getRouteStyle(commute.routeId)}
-                                >
-                                    {commute.routeId}
-                                </span>
-                                <div className="saved-commute__details">
-                                    <h2>{commute.stationName}</h2>
-                                    <p>{commute.directionLabel}</p>
-                                    <div className="saved-commute__actions">
-                                        <button
-                                            type="button"
-                                            className="app-primary"
-                                            onClick={() => onOpen(commute)}
-                                        >
-                                            View on map
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className="saved-commute__remove"
-                                            aria-label={`Remove ${commute.stationName}, line ${commute.routeId}, ${commute.directionLabel}`}
-                                            disabled={mutation.busy}
-                                            onClick={() =>
-                                                void changeSavedCommute(commute, true)
-                                            }
-                                        >
-                                            Remove
-                                        </button>
-                                    </div>
-                                </div>
-                            </li>
+                            <SavedCard
+                                key={commute.id}
+                                marker={<LineBadge id={commute.routeId} />}
+                                title={commute.stationName}
+                                subtitle={commute.directionLabel}
+                                action={
+                                    <>
+                                        <SavedIcon name="pin" /> View on map
+                                    </>
+                                }
+                                onAction={() => onOpen(commute)}
+                                removeLabel={`Remove ${commute.stationName}, line ${commute.routeId}, ${commute.directionLabel}`}
+                                busy={mutation.busy}
+                                onRemove={() => void changeSavedCommute(commute, true)}
+                            />
                         ),
                     )}
                 </ul>

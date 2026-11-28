@@ -93,7 +93,7 @@ function App() {
                 </div>
 
                 {activePage === "saved" && (
-                    <section className="app-page" aria-labelledby="saved-title">
+                    <section className="app-page saved-page" aria-labelledby="saved-title">
                         <header className="app-page__header">
                             <p className="app-eyebrow">YOUR COMMUTE</p>
                             <h1 id="saved-title">Saved</h1>

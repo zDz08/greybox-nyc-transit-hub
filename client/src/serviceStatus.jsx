@@ -89,7 +89,7 @@ export default function ServiceStatus({ initialRouteId = "", initialTab = "curre
         <div className="service-status">
             <div className="service-status__controls">
                 <label>
-                    Line
+                    <span className="app-section-label">Line</span>
                     <select
                         value={routeId}
                         onChange={(event) => setRouteId(event.target.value)}
