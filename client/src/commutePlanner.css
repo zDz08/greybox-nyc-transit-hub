@@ -240,3 +240,36 @@
         grid-column: 2;
     }
 }
+
+.saved-station-field {
+    display: grid;
+    gap: 0.35rem;
+    position: relative;
+    min-width: 0;
+}
+
+.saved-station-field .station-search__results {
+    position: absolute;
+    z-index: 4;
+    top: 100%;
+    left: 0;
+}
+
+.saved-station-field button.saved-station-result {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+
+.saved-station-result > :first-child {
+    margin-inline-end: 0.25rem;
+    overflow-wrap: anywhere;
+}
+
+.saved-station-result .saved-line {
+    inline-size: 1.375rem;
+    block-size: 1.375rem;
+    flex: 0 0 1.375rem;
+    font-size: 0.75rem;
+}

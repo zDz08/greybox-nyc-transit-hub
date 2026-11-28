@@ -1,3 +1,4 @@
+import { matchingStations } from "./stationSearch.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -829,17 +830,11 @@ export default function TransitMap({ requestedCommute, onSignIn, onOpenAlerts })
     }
 
     const effectiveAdaOnly = accessibilityMode && adaOnly;
-    const searchTerm = query.trim().toLowerCase();
-
     const shouldShowResults =
-        stationStatus === "ready" && searchOpen && (Boolean(searchTerm) || effectiveAdaOnly);
+        stationStatus === "ready" && searchOpen && (Boolean(query.trim()) || effectiveAdaOnly);
     const matches = shouldShowResults
-        ? stations.filter((station) => {
-            const nameMatches =
-                !searchTerm ||
-                station.properties.name.toLowerCase().includes(searchTerm);
-            return nameMatches && (!effectiveAdaOnly || isAdaStepFree(station));
-        })
+        ? matchingStations(stations, query, station => station.properties.name,
+            station => !effectiveAdaOnly || isAdaStepFree(station))
         : [];
 
     const stationAccessibility =

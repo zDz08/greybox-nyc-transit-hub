@@ -1,3 +1,4 @@
+import SavedStationField from "./savedStationField.jsx";
 import { LineBadge, SavedCard, SavedIcon } from "./savedTransitUi.jsx";
 import { readResults, writeResults } from "./commuteResultsCache.js";
 import React, { useEffect, useRef, useState } from "react";
@@ -43,8 +44,8 @@ export function CommutePlanner() {
     const { changeSavedCommute, mutation, session } = useAccount();
     const [open, setOpen] = useState(false);
     const [catalog, setCatalog] = useState(null);
-    const [from, setFrom] = useState("");
-    const [to, setTo] = useState("");
+    const [start, setStart] = useState(null);
+    const [end, setEnd] = useState(null);
     const [error, setError] = useState("");
 
     useEffect(() => {
@@ -62,10 +63,6 @@ export function CommutePlanner() {
         return () => controller.abort();
     }, [open]);
 
-    const label = (station) =>
-        station.name + " (" + station.routes.join(", ") + ") · " + station.id;
-    const start = catalog?.find((station) => label(station) === from);
-    const end = catalog?.find((station) => label(station) === to);
     const atLimit = session.profile.savedCommutes.length >= session.profile.savedCommuteLimit;
     const canSave = start && end && start.id !== end.id;
     const alreadySaved =
@@ -80,8 +77,8 @@ export function CommutePlanner() {
         if (!canSave || alreadySaved || atLimit) return;
 
         if (await changeSavedCommute({ id: `pair-${start.id}:${end.id}` })) {
-            setFrom("");
-            setTo("");
+            setStart(null);
+            setEnd(null);
             setOpen(false);
         }
     }
@@ -97,8 +94,8 @@ export function CommutePlanner() {
                     disabled={atLimit && !open}
                     onClick={() => {
                         if (open) {
-                            setFrom("");
-                            setTo("");
+                            setStart(null);
+                            setEnd(null);
                         }
                         setError("");
                         setOpen(!open);
@@ -112,32 +109,8 @@ export function CommutePlanner() {
             {open && !error && !catalog && <p role="status">Loading stations…</p>}
             {open && catalog && (
                 <form className="app-panel saved-form" onSubmit={saveStations}>
-                    {[
-                        ["From", from, setFrom],
-                        ["To", to, setTo],
-                    ].map(([title, value, update]) => (
-                        <label key={title}>
-                            {title}
-                            <input
-                                list="commute-stations"
-                                placeholder="Choose a station"
-                                value={value}
-                                onChange={(event) => update(event.target.value)}
-                            />
-                            {(title === "From" ? start : end) && (
-                                <span className="saved-line-chain">
-                                    {(title === "From" ? start : end).routes.map((id) => (
-                                        <LineBadge key={id} id={id} />
-                                    ))}
-                                </span>
-                            )}
-                        </label>
-                    ))}
-                    <datalist id="commute-stations">
-                        {catalog.map((station) => (
-                            <option value={label(station)} key={station.id} />
-                        ))}
-                    </datalist>
+                    <SavedStationField title="From" catalog={catalog} selected={start} onSelect={setStart} />
+                    <SavedStationField title="To" catalog={catalog} selected={end} onSelect={setEnd} />
                     <button
                         type="submit"
                         className="app-primary"
