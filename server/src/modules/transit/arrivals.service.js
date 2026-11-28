@@ -1,6 +1,7 @@
 import GtfsRealtimeBindings from "gtfs-realtime-bindings";
 import { getStationIdByStopId, getStopDetailsById } from "./gtfsStops.js";
 import { orderStopUpdates, buildRemainingStops } from "./realtimeTrip.mapper.js";
+import { getTripSchedules } from "./tripSchedule.js";
 import { getTripPath } from "./tripPath.service.js";
 
 const FEED_BASE =
@@ -25,6 +26,38 @@ const feedsByRoute = new Map(
 
 const feedCache = new Map();
 const pendingRequests = new Map();
+
+// A partial realtime update can end at an intermediate station. Only treat
+// a platform as terminal-only if every scheduled trip on this route ends there.
+let terminalPlatforms;
+
+function getTerminalPlatforms() {
+    terminalPlatforms ??= getTripSchedules().then((trips) => {
+        const last = new Set();
+        const continues = new Set();
+
+        for (const { routeId, stops } of trips) {
+            stops.forEach(({ stopId }, index) => {
+                const platforms = index === stops.length - 1 ? last : continues;
+                platforms.add(routeId + ":" + stopId);
+            });
+        }
+
+        for (const key of continues) last.delete(key);
+        return last;
+    }).catch((error) => {
+        terminalPlatforms = null;
+        console.error("Could not identify terminal platforms:", error);
+        return new Set();
+    });
+
+    return terminalPlatforms;
+}
+
+function isUpcoming(time, now) {
+    return Number.isSafeInteger(time) && time >= now &&
+        Number.isFinite(new Date(time * 1000).getTime());
+}
 
 function serviceError(code, message, status) {
     const error = new Error(message);
@@ -149,6 +182,7 @@ export async function getArrivals(stationId, routeId) {
         });
     }
 
+    const terminals = await getTerminalPlatforms();
     const seen = new Set();
 
     for (const entity of feed.entity ?? []) {
@@ -195,15 +229,12 @@ export async function getArrivals(stationId, routeId) {
                 continue;
             }
 
-            const predictedTime = Number(stop.arrival?.time);
+            const arrival = Number(stop.arrival?.time);
+            const departure = Number(stop.departure?.time);
+            const eventType = isUpcoming(arrival, nowSeconds) ? "arrival" : "departure";
+            const predictedTime = eventType === "arrival" ? arrival : departure;
 
-            if (
-                !Number.isFinite(predictedTime) ||
-                predictedTime <= 0 ||
-                predictedTime < nowSeconds
-            ) {
-                continue;
-            }
+            if (!isUpcoming(predictedTime, nowSeconds)) continue;
 
             const callKey = JSON.stringify([
                 tripKey,
@@ -212,7 +243,6 @@ export async function getArrivals(stationId, routeId) {
             ]);
 
             if (seen.has(callKey)) continue;
-            seen.add(callKey);
 
             const remainingStops = buildRemainingStops(
                 orderedStops,
@@ -223,6 +253,15 @@ export async function getArrivals(stationId, routeId) {
 
             const lastStop = remainingStops.findLast((item) => !item.skipped);
 
+            if (
+                terminals.has(routeId + ":" + stop.stopId) &&
+                eventType === "arrival" &&
+                !remainingStops.slice(1).some((item) => item.stopId && !item.skipped)
+            ) {
+                continue;
+            }
+
+            seen.add(callKey);
             direction.arrivals.push({
                 id: callKey,
                 tripKey,
@@ -237,7 +276,7 @@ export async function getArrivals(stationId, routeId) {
                 minutesAway: Math.floor(
                     (predictedTime - nowSeconds) / 60
                 ),
-                eventType: "arrival",
+                eventType,
                 destination: lastStop
                     ? {
                         stopId: lastStop.stopId,
@@ -278,7 +317,10 @@ export async function getArrivals(stationId, routeId) {
         data: {
             stationId,
             routeId,
-            directions: [...directions.values()],
+            directions: [...directions.values()].filter((direction) =>
+                direction.arrivals.length > 0 ||
+                !terminals.has(routeId + ":" + direction.stopId)
+            ),
         },
         meta: {
             source: "mta-gtfs-realtime",

@@ -162,7 +162,10 @@ export default function StationArrivals({
         if (!canShowPredictions) return [];
 
         return (direction?.arrivals ?? []).filter(
-            (arrival) => Date.parse(arrival.predictedAt) >= now
+            (arrival) => Math.max(
+                Date.parse(arrival.predictedAt),
+                Date.parse(arrival.remainingStops?.[0]?.departureAt) || 0
+            ) >= now
         );
     }
 
@@ -299,7 +302,7 @@ export default function StationArrivals({
                                 ? `Then ${following
                                     .map((arrival) => getMinutes(arrival, now))
                                     .join(", ")} min`
-                                : "Next arrival"
+                                : (first.eventType === "departure" ? "Next departure" : "Next arrival")
                             : canShowPredictions
                                 ? "No predictions available"
                                 : "\u00A0";
@@ -478,7 +481,7 @@ export default function StationArrivals({
                                         {stop.skipped === true ? (
                                             <strong className="trip-stops__skipped">Skipped</strong>
                                         ) : (
-                                            formatArrivalTime(stop.arrivalAt)
+                                            formatArrivalTime(stop.arrivalAt ?? stop.departureAt)
                                         )}
                                     </span>
                                 </li>
