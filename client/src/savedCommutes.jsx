@@ -29,10 +29,18 @@ export default function SavedCommutes({ onOpen, onSignIn, onExplore, onOpenAlert
         );
     }
 
-    const commutes = session.profile.savedCommutes;
+    const { savedCommutes: commutes, savedCommuteLimit: limit } = session.profile;
+    const atLimit = commutes.length >= limit;
     return (
         <>
             <CommutePlanner key={session.user.uid} />
+            {commutes.length >= limit - 5 && (
+                <p>
+                    {atLimit
+                        ? `Saved limit reached (${limit}). Remove an item to save another.`
+                        : `${commutes.length} of ${limit} items saved.`}
+                </p>
+            )}
             {mutation.error && <p role="alert">{mutation.error}</p>}
             {commutes.length === 0 ? (
                 <div className="app-panel app-empty">

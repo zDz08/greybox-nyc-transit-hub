@@ -66,6 +66,7 @@ export function CommutePlanner() {
         station.name + " (" + station.routes.join(", ") + ") · " + station.id;
     const start = catalog?.find((station) => label(station) === from);
     const end = catalog?.find((station) => label(station) === to);
+    const atLimit = session.profile.savedCommutes.length >= session.profile.savedCommuteLimit;
     const canSave = start && end && start.id !== end.id;
     const alreadySaved =
         canSave &&
@@ -76,7 +77,7 @@ export function CommutePlanner() {
 
     async function saveStations(event) {
         event.preventDefault();
-        if (!canSave || alreadySaved) return;
+        if (!canSave || alreadySaved || atLimit) return;
 
         if (await changeSavedCommute({ id: `pair-${start.id}:${end.id}` })) {
             setFrom("");
@@ -93,6 +94,7 @@ export function CommutePlanner() {
                     className="app-primary"
                     type="button"
                     aria-expanded={open}
+                    disabled={atLimit && !open}
                     onClick={() => {
                         if (open) {
                             setFrom("");
@@ -139,7 +141,7 @@ export function CommutePlanner() {
                     <button
                         type="submit"
                         className="app-primary"
-                        disabled={!canSave || alreadySaved || mutation.busy}
+                        disabled={!canSave || alreadySaved || mutation.busy || atLimit}
                     >
                         {alreadySaved ? "Already saved" : "Save commute"}
                     </button>

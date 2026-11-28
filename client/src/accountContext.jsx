@@ -20,7 +20,11 @@ async function accountRequest(user, path, options = {}) {
         },
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error?.message || "Could not load your account.");
+    if (!response.ok) {
+        const error = new Error(result.error?.message || "Could not load your account.");
+        error.code = result.error?.code;
+        throw error;
+    }
     if (result.data?.uid !== user.uid) throw new Error("Could not verify your account.");
     return result.data;
 }
@@ -96,9 +100,16 @@ export function AccountProvider({ children }) {
                 setSession({ ...session, profile });
                 return true;
             }
-        } catch {
+        } catch (error) {
             if (version === sessionVersion.current) {
-                setMutation({ busy: false, error: "Could not update your saved commutes. Please try again." });
+                setMutation({
+                    busy: false,
+                    errorCode: error.code,
+                    commuteId: commute.id,
+                    error: error.code === "SAVED_COMMUTE_LIMIT"
+                        ? error.message
+                        : "Could not update your saved commutes. Please try again.",
+                });
             }
         } finally {
             if (pendingMutation.current === operation) {

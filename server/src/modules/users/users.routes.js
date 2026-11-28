@@ -1,11 +1,19 @@
 import { Router } from "express";
 import { requireAuth } from "../auth/requireAuth.js";
-import { getUserProfile, parseSavedCommute, removeCommute, saveCommute } from "./users.service.js";
+import { getUserProfile, parseSavedCommute, removeCommute, saveCommute, SavedCommuteLimitError } from "./users.service.js";
 
 import { getIndex } from "../transit/commutePlanner.js";
 
 const router = Router();
 const pairIdPattern = /^pair-[A-Za-z0-9_-]{1,20}:[A-Za-z0-9_-]{1,20}$/;
+
+function sendSaveError(res, error, message) {
+    if (error instanceof SavedCommuteLimitError) {
+        return res.status(409).json({ error: { code: error.code, message: error.message } });
+    }
+
+    return res.status(503).json({ error: { code: "SAVE_UNAVAILABLE", message } });
+}
 
 router.use((req, res, next) => {
     res.set("Cache-Control", "no-store");
@@ -41,8 +49,8 @@ router.put("/me/saved-commutes/:commuteId", async (req, res) => {
                 destination: { id: to, name: names.get(to) },
             };
             return res.json({ data: await saveCommute(req.auth, commute) });
-        } catch {
-            return res.status(503).json({ error: { message: "Could not save these stations." } });
+        } catch (error) {
+            return sendSaveError(res, error, "Could not save these stations.");
         }
     }
 
@@ -56,11 +64,8 @@ router.put("/me/saved-commutes/:commuteId", async (req, res) => {
 
     try {
         res.json({ data: await saveCommute(req.auth, commute) });
-    } catch {
-        res.status(503).json({ error: {
-            code: "SAVE_UNAVAILABLE",
-            message: "Could not save this commute. Please try again.",
-        } });
+    } catch (error) {
+        return sendSaveError(res, error, "Could not save this commute. Please try again.");
     }
 });
 

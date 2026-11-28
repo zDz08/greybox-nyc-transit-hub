@@ -1,10 +1,20 @@
 import { getDatabase } from "../../database.js";
 
+const SAVED_COMMUTE_LIMIT = 30;
+
+export class SavedCommuteLimitError extends Error {
+    constructor() {
+        super(`You can save up to ${SAVED_COMMUTE_LIMIT} items. Remove one from Saved first.`);
+        this.code = "SAVED_COMMUTE_LIMIT";
+    }
+}
+
 function profileData(user) {
     return {
         uid: user._id,
         email: user.email,
         savedCommutes: user.savedCommutes ?? [],
+        savedCommuteLimit: SAVED_COMMUTE_LIMIT,
     };
 }
 
@@ -62,14 +72,49 @@ export async function saveCommute(identity, commute) {
     await getUserProfile(identity);
     const users = await getUserCollection();
 
-    // Match the identity and the commute key in the same atomic update.
-    // Retrying a save, including with changed display labels, keeps one entry.
-    await users.updateOne(
-        { _id: identity.uid, "savedCommutes.id": { $ne: commute.id } },
-        { $push: { savedCommutes: commute } }
+    // Check capacity and deduplicate in the same atomic update.
+    const user = await users.findOneAndUpdate(
+        { _id: identity.uid },
+        [
+            {
+                $set: {
+                    savedCommutes: {
+                        $let: {
+                            vars: { saved: { $ifNull: ["$savedCommutes", []] } },
+                            in: {
+                                $cond: [
+                                    {
+                                        $and: [
+                                            { $lt: [{ $size: "$$saved" }, SAVED_COMMUTE_LIMIT] },
+                                            {
+                                                $not: [
+                                                    {
+                                                        $in: [
+                                                            { $literal: commute.id },
+                                                            { $ifNull: ["$savedCommutes.id", []] },
+                                                        ],
+                                                    },
+                                                ],
+                                            },
+                                        ],
+                                    },
+                                    { $concatArrays: ["$$saved", { $literal: [commute] }] },
+                                    "$$saved",
+                                ],
+                            },
+                        },
+                    },
+                },
+            },
+        ],
+        { returnDocument: "after" }
     );
 
-    return profileData(await users.findOne({ _id: identity.uid }));
+    if (!user.savedCommutes.some((item) => item.id === commute.id)) {
+        throw new SavedCommuteLimitError();
+    }
+
+    return profileData(user);
 }
 
 export async function removeCommute(identity, commuteId) {
