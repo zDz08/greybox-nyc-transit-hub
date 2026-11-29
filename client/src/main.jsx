@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import Account from "./account.jsx";
 import { AccountProvider } from "./accountContext.jsx";
@@ -42,12 +42,23 @@ function NavigationIcon({ name }) {
 }
 
 function App() {
-    const [activePage, setActivePage] = useState("map");
+    const [activePage, setActivePage] = useState(() => pages.some((page) => page.id === window.location.hash.slice(1)) ? window.location.hash.slice(1) : "map");
     const [requestedCommute, setRequestedCommute] = useState(null);
     const [stations, setStations] = useState([]);
     const [accessibilityMode, setAccessibilityMode] = useState(false);
     const [adaOnly, setAdaOnly] = useState(false);
     const [statusRequest, setStatusRequest] = useState(null);
+
+    useEffect(() => {
+        const openNotification = (event) => {
+            if (event.data?.type === "GREYBOX_OPEN" && pages.some((page) => page.id === event.data.page)) {
+                setStatusRequest(null);
+                setActivePage(event.data.page);
+            }
+        };
+        navigator.serviceWorker?.addEventListener("message", openNotification);
+        return () => navigator.serviceWorker?.removeEventListener("message", openNotification);
+    }, []);
 
     function openAlerts(routeId, tab, alertId = null) {
         setStatusRequest({ routeId, tab, alertId });

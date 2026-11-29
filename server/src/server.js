@@ -1,5 +1,8 @@
 import app from "./app.js"
 import { closeDatabase } from "./database.js";
+import { createNotificationWorker } from "./modules/notifications/notificationWorker.js";
+
+const notifications = createNotificationWorker();
 
 const port = Number(process.env.PORT || 3000);
 
@@ -9,6 +12,7 @@ if(!Number.isInteger(port) || port < 1 || port > 65535) {
 
 const server = app.listen(port, () => {
     console.log(`Greybox API: http://localhost:${port}`);
+    notifications.start();
 });
 
 server.on("error", (error) => {
@@ -18,7 +22,7 @@ server.on("error", (error) => {
 
 function shutdown() {
     server.close(() => {
-        closeDatabase().catch((error) => {
+        notifications.stop().then(() => closeDatabase()).catch((error) => {
             console.error("Could not close the database connection:", error.name);
             process.exitCode = 1;
         });

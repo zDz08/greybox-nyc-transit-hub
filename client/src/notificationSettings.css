@@ -1,0 +1,57 @@
+.notification-settings {
+    margin-top: 24px;
+    overflow: hidden;
+    border: 1px solid #35414d;
+    border-radius: 20px;
+    background: #151c24;
+    color: #edf2f7;
+}
+.notification-settings__header { padding: 28px 30px; background: linear-gradient(115deg, #ffc24708, transparent 70%); }
+.notification-settings__eyebrow { color: #b7a37a; font-size: 10px; font-weight: 700; letter-spacing: .13em; }
+.account .notification-settings h2 { margin: 10px 0 8px; font-size: 24px; letter-spacing: -.035em; }
+.account .notification-settings h3 { margin: 0 0 14px; font-size: 15px; }
+.account .notification-settings p { margin: 0; color: #a1adbc; font-size: 13px; line-height: 1.65; }
+.account .notification-settings fieldset { display: block; padding: 0; margin: 0; border: 0; min-width: 0; }
+.notification-settings__section, .notification-settings__testing, .notification-settings__body { padding: 26px 30px; border-top: 1px solid #2c3743; }
+.account .notification-settings button { min-height: 40px; padding: 9px 13px; border-color: #3c4856; background: #202b37; color: #d8e1ed; font-size: 12px; font-weight: 500; }
+.account .notification-settings button:hover { background: #2b3847; }
+.notification-settings__channel { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 18px 0; }
+.notification-settings__channel > div { flex: 1; min-width: 0; }
+.notification-settings__channel > button { flex-shrink: 0; }
+.notification-settings__channel strong { display: block; margin-bottom: 5px; font-size: 14px; }
+.notification-settings__badge { display: inline-flex; align-items: center; padding: 4px 8px; margin-top: 8px; border: 1px solid #3c4856; border-radius: 6px; color: #a6b5c7; background: #1d2630; font-size: 11px; white-space: nowrap; }
+.notification-settings__badge.is-on { color: #a8d8b9; background: #1a2b25; border-color: #354d43; }
+.account .notification-settings .notification-settings__check { display: flex; align-items: center; gap: 10px; color: #d1dbe7; font-size: 13px; }
+.account .notification-settings input[type="checkbox"] { width: 17px; min-height: 17px; height: 17px; padding: 0; margin: 0; flex-shrink: 0; accent-color: #ffc247; }
+.notification-settings__toggle { margin-bottom: 8px; }
+.notification-settings__toggle strong { font-size: 15px; }
+.notification-settings__section > p + .notification-settings__check { margin-top: 18px; }
+.account .notification-settings .notification-settings__hint { margin-top: 10px; font-size: 12px; color: #8e9daf; }
+.notification-settings__inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.notification-settings__lines { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.account .notification-settings__lines button { min-height: 36px; min-width: 36px; padding: 6px; border-radius: 50%; border: 1px solid #526172; background: #1b2530; color: #c3cedb; font-weight: 700; font-size: 12px; }
+.account .notification-settings__lines button[aria-pressed="true"] { background: var(--route-color); color: var(--route-text-color); border-color: #fff9; box-shadow: 0 0 0 2px #ffffff24; }
+.notification-settings__schedule { display: grid; grid-template-columns: 150px 1fr; gap: 18px; margin-top: 20px; }
+.account .notification-settings__schedule label { display: grid; gap: 8px; font-size: 12px; }
+.account .notification-settings__schedule input { color-scheme: dark; font-size: 14px; }
+.notification-settings__days { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 16px; }
+.account .notification-settings__days button { min-width: 44px; min-height: 38px; padding: 7px; }
+.account .notification-settings__days button[aria-pressed="true"] { border-color: #806337; color: #ffdc9b; background: #3f311e; }
+.notification-settings__footer { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 22px 30px; border-top: 1px solid #2c3743; background: #00000014; }
+.account .notification-settings button.notification-settings__primary { min-height: 44px; background: #ffc247; color: #151b22; font-size: 13px; font-weight: 600; }
+.account .notification-settings button.notification-settings__primary:hover { background: #ffd178; }
+.account .notification-settings .notification-settings__error, .account .notification-settings .notification-settings__notice, .account .notification-settings .notification-settings__warning { margin: 16px 30px; padding: 12px 14px; border: 1px solid #6e443d; border-radius: 10px; background: #302322; color: #ffc2b8; }
+.account .notification-settings .notification-settings__warning { background: #29241c; border-color: #665236; color: #edc57e; }
+.account .notification-settings .notification-settings__notice { background: #1c2b24; border-color: #385547; color: #b6dfc7; }
+.account .notification-settings__section .notification-settings__warning, .account .notification-settings__body .notification-settings__error { margin: 12px 0 0; }
+.notification-settings__history { list-style: none; margin: 20px 0 0; padding: 0; }
+.notification-settings__history li { display: flex; align-items: center; gap: 18px; justify-content: space-between; border-top: 1px solid #2c3743; padding: 13px 0; font-size: 12px; }
+.notification-settings__history small { display: block; margin-top: 6px; color: #8e9daf; }
+@media (max-width: 540px) {
+    .notification-settings__header, .notification-settings__section, .notification-settings__testing, .notification-settings__body { padding: 22px 20px; }
+    .notification-settings__channel, .notification-settings__footer { align-items: flex-start; flex-direction: column; gap: 14px; }
+    .notification-settings__footer { padding: 20px; }
+    .notification-settings__schedule { grid-template-columns: 1fr; }
+    .account .notification-settings .notification-settings__error, .account .notification-settings .notification-settings__notice, .account .notification-settings .notification-settings__warning { margin-left: 20px; margin-right: 20px; }
+    .account .notification-settings__section .notification-settings__warning { margin-left: 0; margin-right: 0; }
+}
