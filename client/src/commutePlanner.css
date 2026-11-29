@@ -110,8 +110,17 @@
 .saved-card .saved-card__text p {
     margin: 0.2rem 0 0;
 }
-.saved-card__action {
+.saved-card__actions {
     grid-area: action;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.5rem;
+}
+@media (max-width: 420px) {
+    .saved-card__actions:has(.saved-card__tag) {
+        grid-column: 1 / -1;
+    }
 }
 .saved-card__remove {
     grid-area: remove;
@@ -240,4 +249,21 @@
     z-index: 4;
     top: 100%;
     left: 0;
+}
+
+.saved-card__tag {
+    display: flex;
+    margin-inline-start: auto;
+}
+
+.saved-accessibility-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    white-space: nowrap;
+    padding: 0.25rem 0.6rem;
+    border-radius: 1rem;
+    background: var(--saved-fill);
+    color: var(--app-accent);
+    font-size: 0.8rem;
 }

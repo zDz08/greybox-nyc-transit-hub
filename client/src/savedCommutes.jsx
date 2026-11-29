@@ -5,7 +5,9 @@ import { SavedCard, SavedIcon } from "./savedTransitUi.jsx";
 
 import { CommutePlanner, SavedItinerary } from "./commutePlanner.jsx";
 
-export default function SavedCommutes({ onOpen, onSignIn, onExplore, onOpenAlerts }) {
+export default function SavedCommutes({
+    onOpen, onSignIn, onExplore, onOpenAlerts, stations, accessibilityMode, adaOnly,
+}) {
     const { session, mutation, reloadProfile, changeSavedCommute } = useAccount();
 
     if (session.status === "loading") return <p role="status">Loading saved commutes…</p>;
@@ -34,7 +36,12 @@ export default function SavedCommutes({ onOpen, onSignIn, onExplore, onOpenAlert
     const atLimit = commutes.length >= limit;
     return (
         <>
-            <CommutePlanner key={session.user.uid} />
+            <CommutePlanner
+                key={session.user.uid}
+                stations={stations}
+                accessibilityMode={accessibilityMode}
+                adaOnly={adaOnly}
+            />
             {commutes.length >= limit - 5 && (
                 <p>
                     {atLimit

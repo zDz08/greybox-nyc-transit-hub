@@ -1,16 +1,22 @@
 import React, { useId, useRef, useState } from "react";
 import StationSearchResult from "./stationSearchResult.jsx";
+import { isAdaStepFree, stationAccessibilityLabels } from "./stationAccessibility.js";
 import { matchingStations } from "./stationSearch.js";
 
-export default function SavedStationField({ title, catalog, selected, onSelect }) {
+export default function SavedStationField({
+    title, catalog, selected, onSelect, accessibilityMode, adaOnly,
+}) {
     const [query, setQuery] = useState("");
     const [open, setOpen] = useState(false);
     const id = useId();
     const input = useRef(null);
     const results = useRef(null);
     const value = selected?.name ?? query;
-    const visible = open && Boolean(value.trim());
-    const matches = visible ? matchingStations(catalog, value, station => station.name) : [];
+    const visible = open && (Boolean(value.trim()) || adaOnly);
+    const matches = visible
+        ? matchingStations(catalog, value, station => station.name,
+            station => !adaOnly || isAdaStepFree(station.accessibility))
+        : [];
 
     return (
         <div className="saved-station-field"
@@ -43,18 +49,26 @@ export default function SavedStationField({ title, catalog, selected, onSelect }
             {visible && (
                 <div ref={results} className="station-search__results" role="region"
                     aria-label={title + " station results"}>
-                    <div className="station-search__results-header">Matching Stations ({matches.length})</div>
+                    <div className="station-search__results-header">{adaOnly ? "ADA Step-Free Stations" : "Matching Stations"} ({matches.length})</div>
                     {!matches.length && <p>No stations found.</p>}
-                    {matches.map(station => (
-                        <button key={station.id} type="button" onClick={() => {
-                            onSelect(station);
-                            setQuery(station.name);
-                            input.current.focus();
-                            setOpen(false);
-                        }}>
-                            <StationSearchResult name={station.name} routeIds={station.routes} />
-                        </button>
-                    ))}
+                    {matches.map(station => {
+                        const labels = accessibilityMode
+                            ? stationAccessibilityLabels(station.accessibility, true)
+                            : [];
+                        return (
+                            <button key={station.id} type="button" onClick={() => {
+                                onSelect(station);
+                                setQuery(station.name);
+                                input.current.focus();
+                                setOpen(false);
+                            }}>
+                                <StationSearchResult name={station.name} routeIds={station.routes} />
+                                {labels.length > 0 && (
+                                    <span className="station-search__accessibility">{labels.join(" · ")}</span>
+                                )}
+                            </button>
+                        );
+                    })}
                 </div>
             )}
         </div>

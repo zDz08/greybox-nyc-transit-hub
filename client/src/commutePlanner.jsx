@@ -2,7 +2,7 @@ import SavedStationField from "./savedStationField.jsx";
 import { LineBadge } from "./lineBadge.jsx";
 import { SavedCard, SavedIcon } from "./savedTransitUi.jsx";
 import { readResults, writeResults } from "./commuteResultsCache.js";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAccount } from "./accountContext.jsx";
 import { useServiceAlerts } from "./serviceAlertsContext.jsx";
 import "./commutePlanner.css";
@@ -41,7 +41,7 @@ function endpoints(commute) {
     ];
 }
 
-export function CommutePlanner() {
+export function CommutePlanner({ stations, accessibilityMode, adaOnly }) {
     const { changeSavedCommute, mutation, session } = useAccount();
     const [open, setOpen] = useState(false);
     const [catalog, setCatalog] = useState(null);
@@ -64,6 +64,17 @@ export function CommutePlanner() {
         return () => controller.abort();
     }, [open]);
 
+    const searchCatalog = useMemo(() => {
+        if (!catalog || !accessibilityMode) return catalog;
+        const accessibilityById = new Map(stations.map(({ properties }) =>
+            [properties.id, properties.accessibility]
+        ));
+        return catalog.map(station => ({
+            ...station,
+            accessibility: accessibilityById.get(station.id),
+        }));
+    }, [catalog, stations, accessibilityMode]);
+
     const atLimit = session.profile.savedCommutes.length >= session.profile.savedCommuteLimit;
     const canSave = start && end && start.id !== end.id;
     const alreadySaved =
@@ -77,7 +88,10 @@ export function CommutePlanner() {
         event.preventDefault();
         if (!canSave || alreadySaved || atLimit) return;
 
-        if (await changeSavedCommute({ id: `pair-${start.id}:${end.id}` })) {
+        if (await changeSavedCommute({
+            id: `pair-${start.id}:${end.id}`,
+            ...(accessibilityMode ? { accessibilityMode: true } : {}),
+        })) {
             setStart(null);
             setEnd(null);
             setOpen(false);
@@ -110,8 +124,12 @@ export function CommutePlanner() {
             {open && !error && !catalog && <p role="status">Loading stations…</p>}
             {open && catalog && (
                 <form className="app-panel saved-form" onSubmit={saveStations}>
-                    <SavedStationField title="From" catalog={catalog} selected={start} onSelect={setStart} />
-                    <SavedStationField title="To" catalog={catalog} selected={end} onSelect={setEnd} />
+                    <SavedStationField title="From" catalog={searchCatalog}
+                        selected={start} onSelect={setStart}
+                        accessibilityMode={accessibilityMode} adaOnly={adaOnly} />
+                    <SavedStationField title="To" catalog={searchCatalog}
+                        selected={end} onSelect={setEnd}
+                        accessibilityMode={accessibilityMode} adaOnly={adaOnly} />
                     <button
                         type="submit"
                         className="app-primary"
@@ -195,6 +213,11 @@ export function SavedItinerary({ plan, onOpen, onOpenAlerts }) {
             }
             title={origin.name}
             subtitle={`To ${destination.name}`}
+            tag={plan.accessibilityMode === true ? (
+                <span className="saved-accessibility-tag">
+                    <SavedIcon name="accessibility" /> Accessibility
+                </span>
+            ) : null}
             action={
                 selected ? (
                     <>
@@ -228,6 +251,7 @@ export function SavedItinerary({ plan, onOpen, onOpenAlerts }) {
                     <h3 className="saved-route-detail-title">{selected.labels.join(" · ")}</h3>
                     <ItineraryDetails
                         plan={selected}
+                        showDestinationAccessibility={plan.accessibilityMode === true}
                         onOpen={onOpen}
                         onOpenAlerts={onOpenAlerts}
                     />
@@ -292,7 +316,7 @@ export function SavedItinerary({ plan, onOpen, onOpenAlerts }) {
     );
 }
 
-function ItineraryDetails({ plan, onOpen, onOpenAlerts }) {
+function ItineraryDetails({ plan, onOpen, onOpenAlerts, showDestinationAccessibility }) {
     const { result, error } = useServiceAlerts();
 
     return (
@@ -336,6 +360,14 @@ function ItineraryDetails({ plan, onOpen, onOpenAlerts }) {
                             >
                                 <SavedIcon name="pin" /> View boarding station
                             </button>
+                            {showDestinationAccessibility && i === plan.legs.length - 1 && (
+                                <button type="button" className="app-primary" onClick={() => onOpen({
+                                    stationId: leg.exit.id,
+                                    openAccessibility: true,
+                                })}>
+                                    <SavedIcon name="accessibility" /> Destination accessibility
+                                </button>
+                            )}
                             {lineAlerts.length > 0 && (
                                 <button
                                     className="commute-notice"
