@@ -7,6 +7,8 @@ import {
 } from "firebase/auth";
 import { auth } from "./firebaseAuth.js";
 import { useAccount } from "./accountContext.jsx";
+import NotificationSettings from "./notificationSettings.jsx";
+import { disconnectBrowser } from "./notificationClient.js";
 import "./account.css";
 
 function AccountIcon({ name, className = "" }) {
@@ -159,6 +161,7 @@ export default function Account() {
         setSignOutError("");
         setSigningOut(true);
         try {
+            await disconnectBrowser(session.user).catch(() => {});
             await signOut(auth);
         } catch {
             setSignOutError("Could not sign out. Please try again.");
@@ -243,6 +246,7 @@ export default function Account() {
                 </section>
                 {signOutError && <p className="account-form-error account-sign-out-error" role="alert">{signOutError}</p>}
             </div>
+            <NotificationSettings key={session.user.uid} />
         </div>
     );
 }

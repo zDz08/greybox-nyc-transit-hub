@@ -2,6 +2,7 @@ import { clearUserResults, forgetResults, initResults } from "./commuteResultsCa
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "./firebaseAuth.js";
+import { syncNotificationOwner } from "./notificationClient.js";
 
 const AccountContext = createContext(null);
 
@@ -42,6 +43,7 @@ export function AccountProvider({ children }) {
         let controller;
 
         const unsubscribe = onAuthStateChanged(auth, async (user) => {
+            void syncNotificationOwner(user?.uid ?? null).catch(() => {});
             if (cacheOwner.current && cacheOwner.current !== user?.uid) {
                 clearUserResults(cacheOwner.current);
             }

@@ -161,3 +161,7 @@ The tests create a uniquely named `greybox_accounts_test_...` database and two t
 Saved → Add commute saves the origin and destination stations. The first lookup calculates routes for leaving now, using the New York service calendar, exceptions, scheduled stop times, and minimum transfer times. It shows the earliest arrival and the earliest option with the fewest transfers within 12 hours, plus up to two distinct alternatives that avoid a line or transfer used by another option. Successful results (including empty results) are reused across page switches and normal app reopenings. Reload the page or select Regenerate routes for a new calculation. These estimates do not include live delays or cancellations; service notices are shown separately for a selected route.
 
 Copy `transfers.txt` from the same static GTFS release as `trips.txt` into `server/data/gtfs/`, then restart the server. Keep the service calendar current so it covers the queried dates.
+
+## 7. Browser and email reminders
+
+Settings → **Commute reminders** offers opt-in Web Push and email delivery for current line alerts and recurring departure reminders. New settings default to off. See [notification setup and verification](docs/notifications.md) for server configuration, HTTPS requirements, sender setup, and tests. Firebase verification/reset email is separate from the SMTP sender used for commute reminders.
