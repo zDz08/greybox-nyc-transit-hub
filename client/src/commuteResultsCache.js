@@ -2,6 +2,9 @@
 const prefix = "greybox:commute-results:v1:";
 const memory = new Map();
 const initialized = new Set();
+// Card navigation survives page switches, but ends when the app is closed or reloaded.
+const cardViews = new Map();
+const collapsedCard = { open: false, selectedId: null };
 
 function persist(uid) {
     try {
@@ -44,12 +47,27 @@ export function writeResults(uid, id, snapshot) {
     persist(uid);
 }
 
+export function readCardView(uid, id) {
+    return cardViews.get(uid)?.get(id) ?? collapsedCard;
+}
+
+export function writeCardView(uid, id, view) {
+    if (!view.open) {
+        cardViews.get(uid)?.delete(id);
+        return;
+    }
+    if (!cardViews.has(uid)) cardViews.set(uid, new Map());
+    cardViews.get(uid).set(id, view);
+}
+
 export function forgetResults(uid, id) {
+    cardViews.get(uid)?.delete(id);
     forUser(uid).delete(id);
     persist(uid);
 }
 
 export function clearUserResults(uid) {
+    cardViews.delete(uid);
     forUser(uid).clear();
     persist(uid);
 }

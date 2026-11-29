@@ -47,6 +47,7 @@ router.put("/me/saved-commutes/:commuteId", async (req, res) => {
                 id: req.params.commuteId,
                 origin: { id: from, name: names.get(from) },
                 destination: { id: to, name: names.get(to) },
+                ...(req.body?.accessibilityMode === true ? { accessibilityMode: true } : {}),
             };
             return res.json({ data: await saveCommute(req.auth, commute) });
         } catch (error) {

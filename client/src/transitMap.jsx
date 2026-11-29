@@ -1,3 +1,6 @@
+import { ADA_LABELS, isAdaStepFree, stationAccessibilityLabels } from "./stationAccessibility.js";
+import StationSearchResult from "./stationSearchResult.jsx";
+import { matchingStations } from "./stationSearch.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -6,7 +9,7 @@ import "./transitMap.css";
 import { getRouteStyle, routeColors } from "./routeColors.js";
 import { startAutoRefresh } from "./autoRefresh.js";
 import StationArrivals from "./stationArrivals.jsx";
-import { StationInfoOnly } from "./stationInfoLinks.jsx";
+import { AccessibilityPage, StationInfoOnly } from "./stationInfoLinks.jsx";
 import AccessibilityDetails from "./accessibilityDetails.jsx";
 
 const MAP_MIN_ZOOM = 12;
@@ -26,18 +29,6 @@ const scheduleTimeFormatter = new Intl.DateTimeFormat("en-US", {
 
 function formatScheduleTime(value) {
     return scheduleTimeFormatter.format(new Date(value));
-}
-
-const ADA_LABELS = {
-    "fully-accessible": "Fully accessible",
-    "partially-accessible": "Partially accessible",
-    "not-accessible": "Not accessible",
-    unknown: "ADA status unknown",
-};
-
-function isAdaStepFree(station) {
-    const status = station?.properties?.accessibility?.adaStatus;
-    return status === "fully-accessible" || status === "partially-accessible";
 }
 
 function applyMarkerStatusClasses(element, station, accessibilityMode) {
@@ -102,7 +93,10 @@ function renderOutageList(items) {
     );
 }
 
-export default function TransitMap({ requestedCommute, onSignIn, onOpenAlerts }) {
+export default function TransitMap({
+    requestedCommute, onSignIn, onOpenAlerts, stations, setStations,
+    accessibilityMode, setAccessibilityMode, adaOnly, setAdaOnly,
+}) {
     const containerRef = useRef(null);
     const mapRef = useRef(null);
     const markerElementsRef = useRef(new Map());
@@ -110,13 +104,12 @@ export default function TransitMap({ requestedCommute, onSignIn, onOpenAlerts })
     const stationCardRef = useRef(null);
     const openedCommuteRef = useRef(null);
     const [selectedStation, setSelectedStation] = useState(null);
-    const [stations, setStations] = useState([]);
+    const [destinationAccessibilityOpen, setDestinationAccessibilityOpen] = useState(false);
     const [query, setQuery] = useState("");
     const [searchOpen, setSearchOpen] = useState(false);
     const searchRef = useRef(null);
-    const [accessibilityMode, setAccessibilityMode] = useState(false);
+    const accessibilityControlRef = useRef(null);
     const [showAccessibilityOptions, setShowAccessibilityOptions] = useState(false);
-    const [adaOnly, setAdaOnly] = useState(false);
     const [stationStatus, setStationStatus] = useState("loading");
     const [selectedRouteId, setSelectedRouteId] = useState(null);
     const [routeShapesReady, setRouteShapesReady] = useState(false);
@@ -162,6 +155,7 @@ export default function TransitMap({ requestedCommute, onSignIn, onOpenAlerts })
     );
 
     function selectStation(station) {
+        setDestinationAccessibilityOpen(false);
         setSelectedStation(station);
         setSelectedRouteId(null);
         setQuery("");
@@ -172,6 +166,7 @@ export default function TransitMap({ requestedCommute, onSignIn, onOpenAlerts })
     }
 
     function closeStationCard() {
+        setDestinationAccessibilityOpen(false);
         setSelectedStation(null);
         setSelectedRouteId(null);
         setInitialDirectionStopId(null);
@@ -181,28 +176,35 @@ export default function TransitMap({ requestedCommute, onSignIn, onOpenAlerts })
     }
 
     useEffect(() => {
-        if (!searchOpen) return;
+        if (!searchOpen && !showAccessibilityOptions) return;
 
         function handlePointerDown(event) {
             const root = searchRef.current;
-            if (!root || !(event.target instanceof Element)) return;
+            if (!(event.target instanceof Element)) return;
 
             const insideSearch =
-                root.contains(event.target) &&
+                root?.contains(event.target) &&
                 event.target.closest('input[type="search"], .station-search__results');
 
-            if (!insideSearch) setSearchOpen(false);
+            if (searchOpen && !insideSearch) setSearchOpen(false);
+
+            const accessibilityControl = accessibilityControlRef.current;
+            if (showAccessibilityOptions && accessibilityControl && !accessibilityControl.contains(event.target)) {
+                setShowAccessibilityOptions(false);
+            }
         }
 
         document.addEventListener("pointerdown", handlePointerDown, true);
         return () => {
             document.removeEventListener("pointerdown", handlePointerDown, true);
         };
-    }, [searchOpen]);
+    }, [searchOpen, showAccessibilityOptions]);
 
     useEffect(() => {
         if (!requestedCommute || stationStatus !== "ready" || openedCommuteRef.current === requestedCommute) return;
         openedCommuteRef.current = requestedCommute;
+        setDestinationAccessibilityOpen(Boolean(requestedCommute.openAccessibility));
+        setTripSelection(null);
         const station = stations.find((item) => item.properties.id === requestedCommute.stationId);
         if (!station) {
             setSelectedStation(null);
@@ -211,8 +213,8 @@ export default function TransitMap({ requestedCommute, onSignIn, onOpenAlerts })
             return;
         }
         setSelectedStation(station);
-        setSelectedRouteId(requestedCommute.routeId);
-        setInitialDirectionStopId(requestedCommute.stopId);
+        setSelectedRouteId(requestedCommute.routeId ?? null);
+        setInitialDirectionStopId(requestedCommute.stopId ?? null);
         setStationSelectionVersion((previous) => previous + 1);
         setQuery("");
         setIsStationCardCollapsed(false);
@@ -325,7 +327,7 @@ export default function TransitMap({ requestedCommute, onSignIn, onOpenAlerts })
             markerElementsRef.current.clear();
             mapRef.current = null;
         };
-    }, []);
+    }, [setStations]);
 
     useEffect(() => {
         for (const station of stations) {
@@ -337,9 +339,7 @@ export default function TransitMap({ requestedCommute, onSignIn, onOpenAlerts })
     }, [stations, accessibilityMode]);
 
     useEffect(() => {
-        if (!accessibilityMode) {
-            setAdaOnly(false);
-        }
+        if (!accessibilityMode) setDestinationAccessibilityOpen(false);
     }, [accessibilityMode]);
 
     useEffect(() => {
@@ -829,17 +829,11 @@ export default function TransitMap({ requestedCommute, onSignIn, onOpenAlerts })
     }
 
     const effectiveAdaOnly = accessibilityMode && adaOnly;
-    const searchTerm = query.trim().toLowerCase();
-
     const shouldShowResults =
-        stationStatus === "ready" && searchOpen && (Boolean(searchTerm) || effectiveAdaOnly);
+        stationStatus === "ready" && searchOpen && (Boolean(query.trim()) || effectiveAdaOnly);
     const matches = shouldShowResults
-        ? stations.filter((station) => {
-            const nameMatches =
-                !searchTerm ||
-                station.properties.name.toLowerCase().includes(searchTerm);
-            return nameMatches && (!effectiveAdaOnly || isAdaStepFree(station));
-        })
+        ? matchingStations(stations, query, station => station.properties.name,
+            station => !effectiveAdaOnly || isAdaStepFree(station.properties.accessibility))
         : [];
 
     const stationAccessibility =
@@ -915,6 +909,7 @@ export default function TransitMap({ requestedCommute, onSignIn, onOpenAlerts })
                         />
                         <div
                             className="accessibility-control"
+                            ref={accessibilityControlRef}
                             onKeyDown={(event) => {
                                 if (event.key === "Escape") {
                                     setShowAccessibilityOptions(false);
@@ -1013,13 +1008,12 @@ export default function TransitMap({ requestedCommute, onSignIn, onOpenAlerts })
                             ) : (
                                 matches.map((station) => {
                                     const acc = station.properties.accessibility;
-                                    const status = acc?.adaStatus;
-                                    const outageKnown = acc?.outageFeedAvailable !== false;
-                                    const hasOutage = outageKnown && Boolean(acc?.hasOutage);
                                     const rowRoutes =
                                         stationRoutes?.[station.properties.id] ??
                                         station.properties.routes ??
                                         [];
+
+                                    const accessibilityLabels = stationAccessibilityLabels(acc, effectiveAdaOnly);
 
                                     return (
                                         <button
@@ -1032,22 +1026,13 @@ export default function TransitMap({ requestedCommute, onSignIn, onOpenAlerts })
                                                     setSearchOpen(false);
                                                 }}
                                         >
-                                            <span>
-                                                {station.properties.name}
-                                                {rowRoutes.length > 0
-                                                    ? ` (${rowRoutes.join(", ")})`
-                                                    : ""}
-                                            </span>
-                                            {accessibilityMode && (
-                                                <span>
-                                                    {effectiveAdaOnly && status
-                                                        ? ` · ${ADA_LABELS[status] ?? status}`
-                                                        : ""}
-                                                    {!outageKnown
-                                                        ? " · Status unavailable"
-                                                        : hasOutage
-                                                            ? " · Outage"
-                                                            : ""}
+                                            <StationSearchResult
+                                                name={station.properties.name}
+                                                routeIds={rowRoutes}
+                                            />
+                                            {accessibilityMode && accessibilityLabels.length > 0 && (
+                                                <span className="station-search__accessibility">
+                                                    {accessibilityLabels.join(" · ")}
                                                 </span>
                                             )}
                                         </button>
@@ -1145,73 +1130,81 @@ export default function TransitMap({ requestedCommute, onSignIn, onOpenAlerts })
                                     id="station-card-content"
                                     hidden={isStationCardCollapsed}
                                 >
-                                {stationRoutes === null ? (
-                                    <p>Waiting for scheduled service data.</p>
-                                ) : selectedStationRoutes.length > 0 ? (
-                                    <div className="station-routes">
-                                        {selectedStationRoutes.map((routeId) =>
-                                            selectedStationRoutes.length === 1 ? (
-                                                <span
-                                                    className="route-badge"
-                                                    key={routeId}
-                                                    style={getRouteStyle(routeId)}
-                                                >
-                                                    {routeId}
-                                                </span>
-                                            ) : (
-                                                <button
-                                                    key={routeId}
-                                                    type="button"
-                                                    className="route-button"
-                                                    style={getRouteStyle(routeId)}
-                                                    aria-pressed={selectedRouteId === routeId}
-                                                    onClick={() => {
-                                                        if (routeId === selectedRouteId) return;
+                                {destinationAccessibilityOpen && accessibilityMode ? (
+                                    <AccessibilityPage onBack={() => setDestinationAccessibilityOpen(false)}>
+                                        {stationAccessibility}
+                                    </AccessibilityPage>
+                                ) : (
+                                    <>
+                                        {stationRoutes === null ? (
+                                            <p>Waiting for scheduled service data.</p>
+                                        ) : selectedStationRoutes.length > 0 ? (
+                                            <div className="station-routes">
+                                                {selectedStationRoutes.map((routeId) =>
+                                                    selectedStationRoutes.length === 1 ? (
+                                                        <span
+                                                            className="route-badge"
+                                                            key={routeId}
+                                                            style={getRouteStyle(routeId)}
+                                                        >
+                                                            {routeId}
+                                                        </span>
+                                                    ) : (
+                                                        <button
+                                                            key={routeId}
+                                                            type="button"
+                                                            className="route-button"
+                                                            style={getRouteStyle(routeId)}
+                                                            aria-pressed={selectedRouteId === routeId}
+                                                            onClick={() => {
+                                                                if (routeId === selectedRouteId) return;
 
-                                                        setInitialDirectionStopId(null);
-                                                        setSelectedRouteId(routeId);
-                                                    }}
-                                                >
-                                                    {routeId}
-                                                </button>
-                                            )
+                                                                setInitialDirectionStopId(null);
+                                                                setSelectedRouteId(routeId);
+                                                            }}
+                                                        >
+                                                            {routeId}
+                                                        </button>
+                                                    )
+                                                )}
+                                            </div>
+                                        ) : (
+                                            <p>No scheduled stops in the displayed time window.</p>
                                         )}
-                                    </div>
-                                ) : (
-                                    <p>No scheduled stops in the displayed time window.</p>
-                                )}
-                                {selectedRouteId && stationRoutes !== null && !selectedStationRoutes.includes(selectedRouteId) && (
-                                    <p>Saved line {selectedRouteId} has no scheduled stops in this time window.</p>
-                                )}
-                                {selectedRouteId ? (
-                                    <StationArrivals
-                                        key={`${stationSelectionVersion}:${selectedStation.properties.id}:${selectedRouteId}`}
-                                        stationId={selectedStation.properties.id}
-                                        stationName={selectedStation.properties.name}
-                                        routeId={selectedRouteId}
-                                        onSignIn={onSignIn}
-                                        initialStopId={initialDirectionStopId}
-                                        directionLabels={selectedStation.properties.directionLabels}
-                                        destinationLabels={
-                                            stationDirections[selectedStation.properties.id]?.[
-                                                selectedRouteId
-                                            ] ?? {}
-                                        }
-                                        stationDetails={stationAccessibility}
-                                        accessibilityEnabled={accessibilityMode}
-                                        accessibility={selectedStation.properties.accessibility}
-                                        onOpenAlerts={onOpenAlerts}
-                                        selectionKey={arrivalSelectionKey}
-                                        onTripSelectionChange={setTripSelection}
-                                        refreshRef={arrivalsRefreshRef}
-                                        />
-                                ) : (
-                                    <StationInfoOnly
-                                        key={selectedStation.properties.id}
-                                        details={stationAccessibility}
-                                        accessibilityEnabled={accessibilityMode}
-                                        accessibility={selectedStation.properties.accessibility}
-                                    />
+                                        {selectedRouteId && stationRoutes !== null && !selectedStationRoutes.includes(selectedRouteId) && (
+                                            <p>Saved line {selectedRouteId} has no scheduled stops in this time window.</p>
+                                        )}
+                                        {selectedRouteId ? (
+                                            <StationArrivals
+                                                key={`${stationSelectionVersion}:${selectedStation.properties.id}:${selectedRouteId}`}
+                                                stationId={selectedStation.properties.id}
+                                                stationName={selectedStation.properties.name}
+                                                routeId={selectedRouteId}
+                                                onSignIn={onSignIn}
+                                                initialStopId={initialDirectionStopId}
+                                                directionLabels={selectedStation.properties.directionLabels}
+                                                destinationLabels={
+                                                    stationDirections[selectedStation.properties.id]?.[
+                                                        selectedRouteId
+                                                    ] ?? {}
+                                                }
+                                                stationDetails={stationAccessibility}
+                                                accessibilityEnabled={accessibilityMode}
+                                                accessibility={selectedStation.properties.accessibility}
+                                                onOpenAlerts={onOpenAlerts}
+                                                selectionKey={arrivalSelectionKey}
+                                                onTripSelectionChange={setTripSelection}
+                                                refreshRef={arrivalsRefreshRef}
+                                            />
+                                        ) : (
+                                            <StationInfoOnly
+                                                key={selectedStation.properties.id}
+                                                details={stationAccessibility}
+                                                accessibilityEnabled={accessibilityMode}
+                                                accessibility={selectedStation.properties.accessibility}
+                                            />
+                                        )}
+                                    </>
                                 )}
                             </div>
                         </>

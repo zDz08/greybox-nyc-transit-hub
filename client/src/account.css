@@ -1,8 +1,4 @@
 /* Scope the page framing to Settings, where the account component is mounted. */
-.app-page:has(.account) {
-    max-width: 920px;
-    padding-top: clamp(28px, 5vh, 56px);
-}
 
 .app-page:has(.account) .app-page__header { margin-bottom: 28px; }
 
@@ -306,6 +302,7 @@
 .account input:disabled { opacity: 0.65; }
 
 .account .account-primary {
+    --account-arrow-size: 17px;
     width: 100%;
     min-height: 46px;
     padding: 11px 16px;
@@ -315,7 +312,15 @@
 }
 
 .account .account-primary:hover { background: #ffd178; }
-.account-primary svg { width: 17px; height: 17px; }
+/* Balance the trailing arrow so the label stays on the form's centerline. */
+.account-primary:has(> svg)::before {
+    content: "";
+    flex: 0 0 var(--account-arrow-size);
+}
+.account-primary svg {
+    width: var(--account-arrow-size);
+    height: var(--account-arrow-size);
+}
 .account .account-text-button { min-height: 32px; margin-top: -7px; padding: 4px 8px; background: transparent; color: #c6b38d; font-size: 0.8125rem; font-weight: 500; }
 .account .account-text-button:hover { color: #ffda95; }
 .account .account-field-hint { margin: -9px 0 0; color: var(--account-muted); font-size: 0.75rem; }

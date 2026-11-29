@@ -44,6 +44,9 @@ function NavigationIcon({ name }) {
 function App() {
     const [activePage, setActivePage] = useState(() => pages.some((page) => page.id === window.location.hash.slice(1)) ? window.location.hash.slice(1) : "map");
     const [requestedCommute, setRequestedCommute] = useState(null);
+    const [stations, setStations] = useState([]);
+    const [accessibilityMode, setAccessibilityMode] = useState(false);
+    const [adaOnly, setAdaOnly] = useState(false);
     const [statusRequest, setStatusRequest] = useState(null);
 
     useEffect(() => {
@@ -98,6 +101,12 @@ function App() {
                 >
                     <TransitMap
                         requestedCommute={requestedCommute}
+                        stations={stations}
+                        setStations={setStations}
+                        accessibilityMode={accessibilityMode}
+                        setAccessibilityMode={setAccessibilityMode}
+                        adaOnly={adaOnly}
+                        setAdaOnly={setAdaOnly}
                         onOpenAlerts={openAlerts}
                         onSignIn={() => setActivePage("settings")}
                     />
@@ -112,10 +121,14 @@ function App() {
                         </header>
 
                         <SavedCommutes
+                            stations={stations}
+                            accessibilityMode={accessibilityMode}
+                            adaOnly={accessibilityMode && adaOnly}
                             onOpenAlerts={openAlerts}
                             onExplore={() => setActivePage("map")}
                             onSignIn={() => setActivePage("settings")}
                             onOpen={(commute) => {
+                                if (commute.openAccessibility) setAccessibilityMode(true);
                                 setRequestedCommute({ ...commute });
                                 setActivePage("map");
                             }}

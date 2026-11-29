@@ -1,7 +1,3 @@
-.service-status {
-    max-width: 1080px;
-}
-
 .service-status__controls {
     display: flex;
     flex-wrap: wrap;

@@ -110,8 +110,17 @@
 .saved-card .saved-card__text p {
     margin: 0.2rem 0 0;
 }
-.saved-card__action {
+.saved-card__actions {
     grid-area: action;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.5rem;
+}
+@media (max-width: 420px) {
+    .saved-card__actions:has(.saved-card__tag) {
+        grid-column: 1 / -1;
+    }
 }
 .saved-card__remove {
     grid-area: remove;
@@ -184,19 +193,6 @@
     margin: 0;
     font-size: 1rem;
 }
-.saved-line {
-    display: inline-grid;
-    place-items: center;
-    inline-size: 2rem;
-    block-size: 2rem;
-    flex: 0 0 2rem;
-    border-radius: 50%;
-    background: var(--route-color);
-    color: var(--route-text-color);
-    font:
-        800 0.95rem/1 system-ui,
-        sans-serif;
-}
 .commute-option {
     border-top: 1px solid var(--app-border);
     padding-top: 1rem;
@@ -239,4 +235,35 @@
     .saved-leg-stop time {
         grid-column: 2;
     }
+}
+
+.saved-station-field {
+    display: grid;
+    gap: 0.35rem;
+    position: relative;
+    min-width: 0;
+}
+
+.saved-station-field .station-search__results {
+    position: absolute;
+    z-index: 4;
+    top: 100%;
+    left: 0;
+}
+
+.saved-card__tag {
+    display: flex;
+    margin-inline-start: auto;
+}
+
+.saved-accessibility-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    white-space: nowrap;
+    padding: 0.25rem 0.6rem;
+    border-radius: 1rem;
+    background: var(--saved-fill);
+    color: var(--app-accent);
+    font-size: 0.8rem;
 }
