@@ -28,8 +28,8 @@ export function createNotificationStore(database = getDatabase) {
         const { preferences, subscriptions, events, users } = await collections();
         let [stored, devices, recent, profile] = await Promise.all([
             preferences.findOne({ _id: identity.uid }),
-            subscriptions.find({ uid: identity.uid }, { projection: { _id: 1 } }).toArray(),
-            events.find({ uid: identity.uid }, { projection: { kind: 1, payload: 1, state: 1, createdAt: 1, sentAt: 1 } }).sort({ createdAt: -1 }).limit(8).toArray(),
+            subscriptions.find({ uid: identity.uid, publicKey: config.publicKey }, { projection: { _id: 1 } }).toArray(),
+            events.find({ uid: identity.uid, state: { $ne: "superseded" }, $or: [{ channel: { $ne: "browser" } }, { pushPublicKey: config.publicKey }, { pushPublicKey: { $exists: false } }] }, { projection: { kind: 1, payload: 1, state: 1, createdAt: 1, sentAt: 1 } }).sort({ createdAt: -1 }).limit(8).toArray(),
             users.findOne({ _id: identity.uid }, { projection: { savedCommutes: 1 } }),
         ]);
         // A refreshed Firebase identity may have a changed/unverified email.

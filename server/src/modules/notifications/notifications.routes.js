@@ -64,6 +64,7 @@ export function createNotificationRouter({ store = notificationStore, authorize 
     }));
     router.post("/subscriptions", wrap(async (req, res) => {
         if (!config.browser) throw notificationError("PUSH_NOT_CONFIGURED", "Browser delivery has not been configured by the team yet.", 503);
+        if (req.body?.applicationServerKey != null && req.body.applicationServerKey !== config.publicKey) throw notificationError("PUSH_CONFIGURATION_CHANGED", "Browser notification configuration changed. Connect this browser again.", 409);
         const subscription = parseSubscription(req.body);
         if (!subscription) throw notificationError("INVALID_SUBSCRIPTION", "A valid browser push subscription is required.");
         const id = await store.subscribe(req.auth.uid, subscription, config.publicKey);
@@ -85,7 +86,7 @@ export function createNotificationRouter({ store = notificationStore, authorize 
         if (!await store.rateLimit(req.auth.uid, channel)) throw notificationError("TEST_RATE_LIMIT", "Wait one minute before sending another test.", 429);
         const now = new Date();
         const id = `test:${randomUUID()}`;
-        await store.enqueue({ _id: id, uid: req.auth.uid, revision: current.revision, channel, kind: "test", subscriptionId: channel === "browser" ? req.body.subscriptionId : null,
+        await store.enqueue({ _id: id, uid: req.auth.uid, revision: current.revision, channel, ...(channel === "browser" ? { pushPublicKey: config.publicKey } : {}), kind: "test", subscriptionId: channel === "browser" ? req.body.subscriptionId : null,
             payload: { title: "Greybox test notification", body: "Your reminder channel is connected. This is a test, not an MTA service alert.", kind: "test", uid: req.auth.uid, tag: id },
             createdAt: now, expiresAt: new Date(+now + 5 * 60000) });
         res.status(202).json({ data: { id, message: "Test queued. Delivery usually takes less than a minute." } });

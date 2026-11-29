@@ -7,7 +7,7 @@
     "dev": "node --env-file=.env --watch src/server.js",
     "start": "node src/server.js",
     "test:accounts": "node --env-file-if-exists=.env --test test/accounts.test.js",
-    "test:notifications": "node --test test/notifications.test.js",
+    "test:notifications": "node --test test/notifications.test.js test/notificationClient.test.js",
     "test:planner": "node --test test/scheduledCommutes.test.js"
   },
   "keywords": [],

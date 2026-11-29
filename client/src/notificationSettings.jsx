@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { sendEmailVerification } from "firebase/auth";
 import { useAccount } from "./accountContext.jsx";
-import { browserDeliveryStatus, browserPushSupported, connectBrowser, disconnectBrowser, localSubscriptionId, notificationRequest } from "./notificationClient.js";
+import { browserDeliveryStatus, browserPushSupported, connectBrowser, disconnectBrowser, notificationRequest, readNotificationConnection, sendBrowserTest } from "./notificationClient.js";
 import { getRouteStyle } from "./routeColors.js";
 import "./notificationSettings.css";
 
@@ -20,37 +20,68 @@ export default function NotificationSettings() {
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
     const [reload, setReload] = useState(0);
+    const [connectionUnavailable, setConnectionUnavailable] = useState(false);
     const version = useRef(0);
+    const connectionVersion = useRef(0);
+    const operation = useRef(null);
+    const serverSnapshot = useRef(null);
 
     useEffect(() => {
         const current = ++version.current;
         const controller = new AbortController();
-        setState(null); setDraft(null); setError(""); setNotice("");
-        Promise.all([notificationRequest(user, "", { signal: controller.signal }), localSubscriptionId()])
-            .then(([result, id]) => {
+        operation.current = null; serverSnapshot.current = null;
+        setBusy(false); setState(null); setDraft(null); setError(""); setNotice("");
+        const request = ++connectionVersion.current;
+        readNotificationConnection(user, { signal: controller.signal })
+            .then((connection) => {
                 if (current !== version.current) return;
-                setState(result); setDraft(result.settings); setDeviceId(id);
+                if (request === connectionVersion.current) applyConnection(connection, false);
             }).catch((e) => { if (!controller.signal.aborted && current === version.current) setError(e.message); });
         return () => { ++version.current; controller.abort(); };
     }, [user.uid, reload]);
 
-    async function action(run) {
-        if (busy) return;
+    useEffect(() => {
         const current = version.current;
+        const update = () => {
+            if (operation.current || document.visibilityState === "hidden") return;
+            void refreshState().catch(() => { if (current === version.current) setConnectionUnavailable(true); });
+        };
+        const timer = setInterval(update, 20000);
+        window.addEventListener("focus", update);
+        document.addEventListener("visibilitychange", update);
+        return () => { clearInterval(timer); window.removeEventListener("focus", update); document.removeEventListener("visibilitychange", update); };
+    }, [user.uid, reload]);
+
+    function applyConnection({ state: result, deviceId: id }, preserveDraft = true) {
+        const previous = serverSnapshot.current?.settings;
+        serverSnapshot.current = result;
+        setState(result); setDeviceId(id); setConnectionUnavailable(false);
+        setDraft((old) => !preserveDraft || !old || !previous ? result.settings : Object.fromEntries(Object.entries(result.settings).map(([key, value]) => [key, equal(old[key], previous[key]) ? value : old[key]])));
+    }
+
+    async function action(run) {
+        if (operation.current) return;
+        const current = version.current;
+        const marker = {}; operation.current = marker; ++connectionVersion.current;
         setBusy(true); setError(""); setNotice("");
         try { await run(() => current === version.current); }
-        catch (e) { if (current === version.current) setError(e.message); }
-        finally { if (current === version.current) setBusy(false); }
+        catch (e) {
+            if (current === version.current) {
+                try { await refreshState(); } catch { if (current === version.current) setConnectionUnavailable(true); }
+                if (current === version.current) setError(e.message);
+            }
+        }
+        finally { if (current === version.current && operation.current === marker) { operation.current = null; setBusy(false); } }
     }
     function change(key, value) { setDraft((old) => ({ ...old, [key]: value })); setNotice(""); }
     function changeDeparture(key, value) { change("departure", { ...draft.departure, [key]: value }); }
     async function refreshState(preserveDraft = true) {
-        const result = await notificationRequest(user);
-        setState(result);
-        if (!preserveDraft) setDraft(result.settings);
-        return result;
+        const current = version.current, request = ++connectionVersion.current;
+        const connection = await readNotificationConnection(user);
+        if (current === version.current && request === connectionVersion.current) applyConnection(connection, preserveDraft);
+        return connection.state;
     }
-    const connected = state?.subscriptionIds.includes(deviceId);
+    const connected = !connectionUnavailable && state?.subscriptionIds.includes(deviceId);
     const dirty = state && !equal(draft, state.settings);
     const hasChannels = draft?.browserEnabled || draft?.emailEnabled;
     const savedLines = session.profile?.savedCommutes.flatMap((item) => item.legs?.map((leg) => leg.routeId) ?? (item.routeId ? [item.routeId] : [])) ?? [];
@@ -67,9 +98,9 @@ export default function NotificationSettings() {
         </div> : <form onSubmit={(event) => {
             event.preventDefault();
             void action(async (current) => {
-                const result = await notificationRequest(user, "", { method: "PUT", body: JSON.stringify({ ...draft, revision: state.revision }) });
+                await notificationRequest(user, "", { method: "PUT", body: JSON.stringify({ ...draft, revision: state.revision }) });
                 if (!current()) return;
-                setState(result); setDraft(result.settings); setNotice("Reminder preferences saved.");
+                await refreshState(false); if (current()) setNotice("Reminder preferences saved.");
             });
         }}>
             <fieldset disabled={busy}>
@@ -78,7 +109,7 @@ export default function NotificationSettings() {
                     <h3>How you'd like to hear from us</h3>
                     <div className="notification-settings__channel">
                         <div><strong>Browser notifications</strong><p>Updates on this device, even when the Greybox tab is closed. Browser and system restrictions may apply.</p>
-                            <span className={`notification-settings__badge ${connected && draft.browserEnabled ? "is-on" : ""}`}>{!browserPushSupported() ? "Not supported here" : !state.delivery.browserConfigured ? "Setup needed" : connected && draft.browserEnabled ? "Connected" : "Off"}</span>
+                            <span className={`notification-settings__badge ${connected && state.settings.browserEnabled ? "is-on" : ""}`}>{!browserPushSupported() ? "Not supported here" : !state.delivery.browserConfigured ? "Setup needed" : connectionUnavailable ? "Connection not verified" : connected ? state.settings.browserEnabled ? "Connected" : draft.browserEnabled ? "Save to activate" : "Reminders off" : "Not connected"}</span>
                         </div>
                         <button type="button" disabled={!browserPushSupported() || !state.delivery.browserConfigured} onClick={() => void action(async (current) => {
                             if (connected) {
@@ -89,14 +120,15 @@ export default function NotificationSettings() {
                                 if (!next.subscriptionIds.length) change("browserEnabled", false);
                                 setNotice("This browser is disconnected. Save any other preference changes below.");
                             } else {
-                                const id = await connectBrowser(user, state.delivery.publicKey);
+                                const id = await connectBrowser(user);
                                 if (!current()) return;
-                                setDeviceId(id); await refreshState(); change("browserEnabled", true);
-                                setNotice("Browser connected. Save preferences below to start reminders.");
+                                setDeviceId(id); const next = await refreshState(); change("browserEnabled", true);
+                                setNotice(next.settings.browserEnabled ? "Browser reconnected. Reminders are enabled." : "Browser connected. Save preferences below to start reminders.");
                             }
                         })}>{connected ? "Disconnect this browser" : "Enable this browser"}</button>
                     </div>
                     {state.subscriptionIds.length > 0 && <label className="notification-settings__check"><input type="checkbox" checked={draft.browserEnabled} onChange={(e) => change("browserEnabled", e.target.checked)} />Allow reminders on my connected browsers</label>}
+                    {connectionUnavailable && <p className="notification-settings__hint" role="status">Could not verify this browser's connection. Refresh status before sending a test.</p>}
                     {!state.delivery.browserConfigured && <p className="notification-settings__hint">The team needs to configure browser delivery before you can connect a device.</p>}
                     <div className="notification-settings__channel">
                         <div><strong>Email reminders</strong><p>Account email: {state.email || "No account email"}. Verification is required before sending.</p>
@@ -149,7 +181,7 @@ export default function NotificationSettings() {
                     <p>Sent means the delivery service accepted the message. Check browser receipt to confirm this browser received it. System notification settings and Focus mode can still hide banners.</p>
                     <div className="notification-settings__inline-actions">
                         {["browser", "email"].map((channel) => <button type="button" key={channel} disabled={dirty || !state.delivery.workerEnabled || !state.delivery[`${channel}Configured`] || !state.settings[`${channel}Enabled`] || (channel === "browser" && !connected)} onClick={() => void action(async (current) => {
-                            const result = await notificationRequest(user, "/test", { method: "POST", body: JSON.stringify({ channel, subscriptionId: deviceId }) });
+                            const result = channel === "browser" ? await sendBrowserTest(user) : await notificationRequest(user, "/test", { method: "POST", body: JSON.stringify({ channel }) });
                             if (current()) { setNotice(result.message); await refreshState(); }
                         })}>Send test {channel === "browser" ? "notification" : "email"}</button>)}
                         <button type="button" onClick={() => void action(async () => { await refreshState(); setNotice("Delivery status refreshed."); })}>Refresh status</button>
