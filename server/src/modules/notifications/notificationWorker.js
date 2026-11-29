@@ -47,9 +47,11 @@ export function createNotificationWorker({ store = notificationStore, getAlerts 
                     const profile = await users.findOne({ _id: uid }, { projection: { savedCommutes: 1 } });
                     const relevant = matchingAlerts(liveAlerts, followedRoutes(account.settings, profile?.savedCommutes));
                     const known = new Set(account.knownAlertKeys ?? []);
-                    for (const alert of relevant) {
-                        const key = alertKey(alert);
-                        if (!known.has(key)) await queue(`alert:${key}`, "alert", alertPayload(alert, uid), 10 * 60000);
+                    if (account.knownAlertKeys !== null) {
+                        for (const alert of relevant) {
+                            const key = alertKey(alert);
+                            if (!known.has(key)) await queue(`alert:${key}`, "alert", alertPayload(alert, uid), 10 * 60000);
+                        }
                     }
                     await preferences.updateOne({ _id: uid, revision: account.revision }, { $set: { knownAlertKeys: relevant.map(alertKey) } });
                 }

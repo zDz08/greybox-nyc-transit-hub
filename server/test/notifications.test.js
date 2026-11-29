@@ -49,6 +49,38 @@ async function api(store, options = {}) {
 }
 const close = (server) => new Promise((resolve) => server.close(resolve));
 
+test("stale or unavailable MTA feeds do not block browser setup or test notifications", async () => {
+    for (const getAlerts of [async () => ({ data: { alerts: [alert("old")] }, meta: { stale: true } }), async () => { throw new Error("MTA unavailable"); }]) {
+        const store = await freshStore(); const { server, request } = await api(store, { getAlerts });
+        try {
+            const device = (await request("POST", "/subscriptions", "owner", subscription())).body.data.id;
+            const saved = await request("PUT", "", "owner", { ...defaultPreferences(), browserEnabled: true, routeIds: ["N"], revision: null });
+            assert.equal(saved.status, 200);
+            assert.equal(saved.body.data.alertsWaitingForBaseline, true);
+            assert.equal((await request("POST", "/test", "owner", { channel: "browser", subscriptionId: device })).status, 202);
+        } finally { await close(server); }
+    }
+});
+
+test("pending baseline allows tests and departures without replaying old alerts after recovery", async () => {
+    const store = await freshStore(); const time = new Date("2026-11-30T13:00:00Z");
+    await store.subscribe(owner.uid, subscription(), vapid.publicKey);
+    const settings = { ...defaultPreferences(), browserEnabled: true, routeIds: ["N"], departure: { ...defaultPreferences().departure, enabled: true } };
+    await store.save(owner, settings, null, null);
+    const { preferences } = await store.collections();
+    const account = await preferences.findOne({ _id: owner.uid });
+    await store.enqueue({ _id: "test-pending-baseline", uid: owner.uid, revision: account.revision, channel: "browser", kind: "test", payload: { uid: owner.uid, kind: "test", title: "Test" }, createdAt: time, deadline: new Date(+time + 60000), expiresAt: new Date(+time + 86400000) });
+    let stale = true; let feed = [alert("old")]; const sent = [];
+    const worker = createNotificationWorker({ store, config, now: () => time, getAlerts: async () => ({ data: { alerts: feed }, meta: { stale } }), delivery: { push: async (s, p) => sent.push(p) } });
+    try {
+        await worker.tick(); assert.deepEqual(sent.map((p) => p.kind).sort(), ["departure", "test"]);
+        assert.equal((await store.state(owner, config)).alertsWaitingForBaseline, true);
+        stale = false; await worker.tick(); assert.equal(sent.length, 2);
+        assert.equal((await store.state(owner, config)).alertsWaitingForBaseline, false);
+        feed = [...feed, alert("new")]; await worker.tick(); assert.equal(sent.length, 3); assert.equal(sent[2].kind, "alert");
+    } finally { await worker.stop(); }
+});
+
 test("validates settings and subscriptions; blocks arbitrary/private outbound destinations", () => {
     const defaults = defaultPreferences();
     assert.deepEqual(parsePreferences(defaults), defaults);
@@ -211,17 +243,28 @@ test("SMTP transport delivers to a local inbox with working unsubscribe headers;
 });
 
 test("service worker hides another account's notifications and opens only Greybox pages", async () => {
-    const handlers = {}, shown = [], opened = []; let activeOwner = "owner";
-    const context = vm.createContext({ self: { location: { origin: "https://greybox.example" }, addEventListener: (name, callback) => { handlers[name] = callback; },
-        registration: { showNotification: async (...args) => shown.push(args) }, clients: { matchAll: async () => [], openWindow: async (url) => opened.push(url) } } });
+    const handlers = {}, shown = [], opened = [], messages = []; let activeOwner = "owner", receipt;
+    let windows = [{ url: "https://greybox.example/", postMessage: (value) => messages.push(value) }, { url: "https://other.example/", postMessage: () => assert.fail("Never message another origin") }];
+    const context = vm.createContext({ URL, self: { location: { origin: "https://greybox.example" }, addEventListener: (name, callback) => { handlers[name] = callback; },
+        registration: { showNotification: async (...args) => shown.push(args) }, clients: { matchAll: async () => windows, openWindow: async (url) => opened.push(url) } } });
     vm.runInContext(await readFile(new URL("../../client/public/notification-sw.js", import.meta.url), "utf8"), context);
     context.readOwner = () => activeOwner;
-    vm.runInContext("ownerStore = async () => readOwner()", context);
+    context.readReceipt = () => receipt;
+    context.writeReceipt = (value) => { receipt = value; };
+    vm.runInContext("ownerStore = async (mode, work) => work({ get: (key) => ({ result: key === 'uid' ? readOwner() : readReceipt() }), put: (value) => { writeReceipt(value); } })?.result", context);
     async function push(payload) { let work; handlers.push({ data: { json: () => payload }, waitUntil: (p) => { work = p; } }); await work; }
-    await push({ uid: "other", title: "Private", kind: "alert" }); assert.equal(shown.length, 0);
+    await push({ uid: "other", title: "Private", kind: "alert" }); assert.equal(shown.length, 0); assert.equal(receipt, undefined);
+    assert.equal(messages.length, 0);
     await push({ uid: "owner", title: "Own alert", body: "Hello", kind: "alert", tag: "one" }); assert.equal(shown.length, 1);
+    assert.equal(receipt.title, "Own alert");
+    assert.equal(messages.length, 1); assert.equal(messages[0].type, "GREYBOX_NOTIFICATION_RECEIVED"); assert.equal(messages[0].uid, "owner");
+    async function queryReceipt(uid) { let work, response; handlers.message({ data: { type: "GREYBOX_DELIVERY_STATUS", uid }, ports: [{ postMessage: (value) => { response = value; } }], waitUntil: (p) => { work = p; } }); await work; return response.receipt; }
+    assert.equal((await queryReceipt("owner")).title, "Own alert");
+    assert.equal(await queryReceipt("other"), null);
     activeOwner = null; await push({ uid: "owner", title: "Logged out", kind: "alert" }); assert.equal(shown.length, 1);
-    activeOwner = "owner"; let work;
+    assert.equal(messages.length, 1);
+    assert.equal(await queryReceipt("owner"), null);
+    activeOwner = "owner"; windows = []; let work;
     handlers.notificationclick({ notification: { close() {}, data: { uid: "owner", kind: "alert", url: "https://evil.example" } }, waitUntil: (p) => { work = p; } });
     await work; assert.deepEqual(opened, ["https://greybox.example/#status"]);
 });

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { sendEmailVerification } from "firebase/auth";
 import { useAccount } from "./accountContext.jsx";
-import { browserPushSupported, connectBrowser, disconnectBrowser, localSubscriptionId, notificationRequest } from "./notificationClient.js";
+import { browserDeliveryStatus, browserPushSupported, connectBrowser, disconnectBrowser, localSubscriptionId, notificationRequest } from "./notificationClient.js";
 import { getRouteStyle } from "./routeColors.js";
 import "./notificationSettings.css";
 
@@ -120,6 +120,7 @@ export default function NotificationSettings() {
                 <div className="notification-settings__section">
                     <label className="notification-settings__check notification-settings__toggle"><input type="checkbox" checked={draft.alertsEnabled} onChange={(e) => change("alertsEnabled", e.target.checked)} /><strong>New service alerts</strong></label>
                     <p>Notify me when MTA publishes or updates a current alert on my lines. Existing alerts are not sent when I first enable this.</p>
+                    {state.alertsWaitingForBaseline && <p className="notification-settings__hint" role="status">Service alerts are waiting for current MTA data. Test notifications and departure reminders can still be delivered.</p>}
                     <label className="notification-settings__check"><input type="checkbox" checked={draft.followSavedLines} onChange={(e) => change("followSavedLines", e.target.checked)} />Include lines from my saved station directions</label>
                     <p className="notification-settings__hint">Saved origin–destination pairs do not select a fixed line. Add the lines you want to follow below. Alerts cover the whole line and may apply to another direction.</p>
                     <div className="notification-settings__lines" role="group" aria-label="Additional lines to follow">
@@ -145,12 +146,17 @@ export default function NotificationSettings() {
                 {notice && <p role="status" className="notification-settings__notice">{notice}</p>}
                 <div className="notification-settings__testing">
                     <h3>Check your connection</h3><p>Save your preferences before sending a test. Tests are limited to one per channel per minute.</p>
+                    <p>Sent means the delivery service accepted the message. Check browser receipt to confirm this browser received it. System notification settings and Focus mode can still hide banners.</p>
                     <div className="notification-settings__inline-actions">
                         {["browser", "email"].map((channel) => <button type="button" key={channel} disabled={dirty || !state.delivery.workerEnabled || !state.delivery[`${channel}Configured`] || !state.settings[`${channel}Enabled`] || (channel === "browser" && !connected)} onClick={() => void action(async (current) => {
                             const result = await notificationRequest(user, "/test", { method: "POST", body: JSON.stringify({ channel, subscriptionId: deviceId }) });
                             if (current()) { setNotice(result.message); await refreshState(); }
                         })}>Send test {channel === "browser" ? "notification" : "email"}</button>)}
                         <button type="button" onClick={() => void action(async () => { await refreshState(); setNotice("Delivery status refreshed."); })}>Refresh status</button>
+                        <button type="button" disabled={!connected} onClick={() => void action(async (current) => {
+                            const result = await browserDeliveryStatus(user.uid);
+                            if (current()) setNotice(result.receipt ? `Browser received: ${result.receipt.title} — ${timeFormatter.format(new Date(result.receipt.receivedAt))} ET. If no banner appeared, check system notifications and Focus mode.` : `Site notification permission: ${result.permission}. No browser receipt recorded yet. Send a new test after connecting this browser.`);
+                        })}>Check browser receipt</button>
                     </div>
                     {state.recent.length > 0 && <ul className="notification-settings__history" aria-label="Recent notification deliveries">{state.recent.map((item) => <li key={item.id}><span>{item.title}<small>{timeFormatter.format(new Date(item.createdAt))} ET</small></span><span className="notification-settings__badge">{({ sent: "Sent", pending: "Queued", sending: "Sending", retrying: "Retrying", failed: "Failed", cancelled: "Not sent" })[item.state] || item.state}</span></li>)}</ul>}
                 </div>

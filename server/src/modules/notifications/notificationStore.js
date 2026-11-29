@@ -44,6 +44,7 @@ export function createNotificationStore(database = getDatabase) {
         }
         const settings = stored?.settings ?? defaultPreferences();
         return { uid: identity.uid, revision: stored?.revision ?? null, settings,
+            alertsWaitingForBaseline: settings.alertsEnabled && stored?.knownAlertKeys === null,
             effectiveRoutes: followedRoutes(settings, profile?.savedCommutes),
             email: identity.email ?? null, emailVerified: identity.email_verified === true,
             subscriptionIds: devices.map((d) => d._id),

@@ -47,11 +47,17 @@ export function createNotificationRouter({ store = notificationStore, authorize 
         if (settings.browserEnabled && (!config.browser || !current.subscriptionIds.length)) throw notificationError("BROWSER_NOT_CONNECTED", "Enable this browser before saving browser reminders.");
         let known = [];
         if (settings.alertsEnabled && (settings.browserEnabled || settings.emailEnabled)) {
-            const feed = await getAlerts();
-            if (feed.meta.stale) throw notificationError("ALERTS_STALE", "MTA alerts are outdated. Try saving again shortly.", 503);
-            const { users } = await store.collections();
-            const user = await users.findOne({ _id: req.auth.uid });
-            known = matchingAlerts(feed.data.alerts, followedRoutes(settings, user?.savedCommutes)).map(alertKey);
+            // Delivery settings and timed reminders must remain usable during an
+            // MTA outage. The worker takes a baseline once fresh data returns.
+            known = null;
+            try {
+                const feed = await getAlerts();
+                if (!feed.meta.stale) {
+                    const { users } = await store.collections();
+                    const user = await users.findOne({ _id: req.auth.uid });
+                    known = matchingAlerts(feed.data.alerts, followedRoutes(settings, user?.savedCommutes)).map(alertKey);
+                }
+            } catch { /* Keep the baseline pending; never replay stale alerts. */ }
         }
         await store.save(req.auth, settings, req.body.revision, known);
         res.json({ data: await store.state(req.auth, config) });

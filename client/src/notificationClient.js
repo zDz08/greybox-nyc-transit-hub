@@ -39,6 +39,19 @@ export async function localSubscriptionId() {
     } catch { return null; }
 }
 
+export async function browserDeliveryStatus(uid) {
+    if (!browserPushSupported()) throw new Error("Browser notifications are not supported here.");
+    const registration = await navigator.serviceWorker.getRegistration("/");
+    if (!registration?.active?.scriptURL.endsWith("/notification-sw.js")) throw new Error("Connect this browser first.");
+    await registration.update();
+    return new Promise((resolve, reject) => {
+        const channel = new MessageChannel();
+        const timer = setTimeout(() => { channel.port1.close(); reject(new Error("The browser notification worker is updating. Try checking again.")); }, 5000);
+        channel.port1.onmessage = ({ data }) => { clearTimeout(timer); channel.port1.close(); resolve({ permission: Notification.permission, receipt: data.receipt }); };
+        registration.active.postMessage({ type: "GREYBOX_DELIVERY_STATUS", uid }, [channel.port2]);
+    });
+}
+
 export async function connectBrowser(user, publicKey) {
     if (!browserPushSupported()) throw new Error("This browser does not support Web Push here. Use HTTPS or localhost in a supported browser.");
     // Called only by the Enable button, never on page load.
