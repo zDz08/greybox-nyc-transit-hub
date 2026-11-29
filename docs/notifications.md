@@ -24,6 +24,13 @@ In Settings → Commute reminders:
 6. Set `NOTIFICATIONS_ENABLED=true`, then restart the backend and keep it running. It polls every 30 seconds. A sleeping laptop or a scaled-to-zero server cannot deliver reminders reliably; use an always-on backend for a group demo or deployment. Missing SMTP is shown as “Sender not connected”; it is never presented as working email delivery.
 7. In Settings connect/enable the desired channel, save, and send a test. Verify inbox delivery, browser/OS notification settings, unsubscribe, sign-out, and multiple devices. SMTP acceptance and browser push-service acceptance do not guarantee inbox placement or that the OS visibly displays a notification.
 
+### Updating a team using the same MongoDB database
+
+- Stop all old notification workers before upgrading, pull the latest main on every participating backend, then restart them. Older workers can delete browser subscriptions created with another developer's VAPID key; upgrading only one computer cannot prevent an old process from doing that.
+- Different developer keys can coexist after this update. Each browser job is routed to a worker with the matching key; another worker neither sends nor cancels that job or deletes its device. A matching worker must remain running to deliver it. Production replicas should continue to share their deployment's persistent key pair.
+- If a previous worker already deleted a connection, choose Enable this browser once and save preferences. Keep existing private keys; do not regenerate them as a reconnection step.
+- The settings screen checks browser permission, its current subscription/key, and the backend record together. It refreshes every 20 seconds while visible, on returning to the page, and before a browser test. Failed requests refresh the displayed connection; unsaved preference edits are preserved. Checks never prompt for permission or reconnect an account automatically.
+
 ## Delivery behavior and limits
 
 - Firebase ID tokens protect preferences, subscriptions, tests, and delivery history. The destination email comes from a verified token. Browser endpoints accept only known browser-vendor HTTPS services; requests cannot target arbitrary private URLs.

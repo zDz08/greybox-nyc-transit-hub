@@ -9,7 +9,7 @@ import { MongoClient } from "mongodb";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { SMTPServer } from "smtp-server";
 import * as webPush from "web-push";
-import { alertKey, defaultPreferences, departureOccurrence, followedRoutes, parsePreferences, parseSubscription } from "../src/modules/notifications/notificationPolicy.js";
+import { alertKey, defaultPreferences, departureOccurrence, followedRoutes, hash, parsePreferences, parseSubscription } from "../src/modules/notifications/notificationPolicy.js";
 import { createNotificationStore } from "../src/modules/notifications/notificationStore.js";
 import { createNotificationRouter } from "../src/modules/notifications/notifications.routes.js";
 import { createNotificationWorker } from "../src/modules/notifications/notificationWorker.js";
@@ -48,6 +48,71 @@ async function api(store, options = {}) {
     } };
 }
 const close = (server) => new Promise((resolve) => server.close(resolve));
+
+test("two developers sharing MongoDB preserve connections and route tests, alerts and departures to the matching worker", async () => {
+    const store = await freshStore(), configB = { ...config, publicKey: webPush.generateVAPIDKeys().publicKey, email: false };
+    const deviceA = subscription("developer-a"), deviceB = subscription("developer-b");
+    const idA = await store.subscribe(owner.uid, deviceA, config.publicKey), idB = await store.subscribe(owner.uid, deviceB, configB.publicKey);
+    await store.save(owner, { ...defaultPreferences(), browserEnabled: true, routeIds: ["N"], departure: { ...defaultPreferences().departure, enabled: true } }, null, []);
+    assert.deepEqual((await store.state(owner, config)).subscriptionIds, [idA]);
+    assert.deepEqual((await store.state(owner, configB)).subscriptionIds, [idB]);
+    const backendA = await api(store), backendB = await api(store, { config: configB });
+    const sentA = [], sentB = []; let feed = [alert("new-on-both")];
+    const common = { store, now: () => new Date("2026-11-30T13:00:00Z"), getAlerts: async () => ({ data: { alerts: feed }, meta: { stale: false } }) };
+    const workerA = createNotificationWorker({ ...common, config, delivery: { push: async (s, p) => { assert.equal(s.endpoint, deviceA.endpoint); sentA.push(p.kind); } } });
+    const workerB = createNotificationWorker({ ...common, config: configB, delivery: { push: async (s, p) => { assert.equal(s.endpoint, deviceB.endpoint); sentB.push(p.kind); } } });
+    try {
+        const rejected = await backendA.request("POST", "/test", "owner", { channel: "browser", subscriptionId: idB });
+        assert.equal(rejected.status, 400);
+        assert.equal((await backendB.request("POST", "/subscriptions", "owner", { ...deviceB, applicationServerKey: config.publicKey })).status, 409);
+        assert.equal((await backendB.request("POST", "/test", "owner", { channel: "browser", subscriptionId: idB })).status, 202);
+        // Use a fixed historical time for the scheduled fixtures, but make the API's
+        // freshly queued test eligible for that same clock.
+        const { events, subscriptions } = await store.collections();
+        await events.updateMany({ kind: "test" }, { $set: { createdAt: common.now(), nextAttempt: common.now(), expiresAt: new Date(+common.now() + 300000) } });
+        await workerA.tick();
+        assert.deepEqual(sentA.sort(), ["alert", "departure"]);
+        const testJob = await events.findOne({ kind: "test" });
+        assert.equal(testJob.state, "pending"); assert.equal(testJob.attempts, 0);
+        assert.equal(await subscriptions.countDocuments({ uid: owner.uid }), 2);
+        await workerB.tick(); assert.deepEqual(sentB.sort(), ["alert", "departure", "test"]);
+        await workerA.tick(); await workerB.tick();
+        assert.equal(sentA.length, 2); assert.equal(sentB.length, 3);
+        feed = [...feed, alert("second-update")];
+        await workerB.tick(); await workerA.tick();
+        assert.equal(sentA.length, 3); assert.equal(sentB.length, 4);
+        assert.equal(await subscriptions.countDocuments({ uid: owner.uid }), 2);
+    } finally { await workerA.stop(); await workerB.stop(); await close(backendA.server); await close(backendB.server); }
+});
+
+test("queued legacy browser jobs migrate across keys without duplicating a departure", async () => {
+    const store = await freshStore(), configB = { ...config, publicKey: webPush.generateVAPIDKeys().publicKey };
+    const time = new Date("2026-11-30T13:00:00Z");
+    await store.subscribe(owner.uid, subscription("old-a"), config.publicKey); await store.subscribe(owner.uid, subscription("old-b"), configB.publicKey);
+    await store.save(owner, { ...defaultPreferences(), browserEnabled: true, alertsEnabled: false, departure: { ...defaultPreferences().departure, enabled: true } }, null, []);
+    const { preferences, events } = await store.collections(), account = await preferences.findOne({ _id: owner.uid });
+    await store.enqueue({ _id: hash(`${owner.uid}:browser:departure:2026-11-30:08:00`), uid: owner.uid, revision: account.revision, channel: "browser", kind: "departure", payload: { uid: owner.uid, kind: "departure", title: "Legacy departure" }, createdAt: time, deadline: new Date(+time + 120000), expiresAt: new Date(+time + 86400000) });
+    const sent = [];
+    const options = { store, now: () => time, delivery: { push: async (s) => sent.push(s.endpoint) } };
+    const first = createNotificationWorker({ ...options, config }), second = createNotificationWorker({ ...options, config: configB });
+    try {
+        await first.tick(); await second.tick(); await first.tick();
+        assert.equal(sent.length, 2); assert.equal(new Set(sent).size, 2);
+        assert.equal(await events.countDocuments({ state: "superseded" }), 1);
+        assert.equal((await store.state(owner, config)).recent.length, 1);
+    } finally { await first.stop(); await second.stop(); }
+});
+
+test("an expired delivery cannot delete a browser reconnected under a new key while sending", async () => {
+    const store = await freshStore(), device = subscription("reconnected"), keyB = webPush.generateVAPIDKeys().publicKey;
+    const id = await store.subscribe(owner.uid, device, config.publicKey);
+    await store.save(owner, { ...defaultPreferences(), browserEnabled: true, alertsEnabled: false, departure: { ...defaultPreferences().departure, enabled: true } }, null, []);
+    const worker = createNotificationWorker({ store, config, now: () => new Date("2026-11-30T13:00:00Z"), delivery: { push: async () => { await store.subscribe(owner.uid, device, keyB); throw { statusCode: 410 }; } } });
+    try {
+        await worker.tick();
+        assert.equal((await (await store.collections()).subscriptions.findOne({ _id: id })).publicKey, keyB);
+    } finally { await worker.stop(); }
+});
 
 test("stale or unavailable MTA feeds do not block browser setup or test notifications", async () => {
     for (const getAlerts of [async () => ({ data: { alerts: [alert("old")] }, meta: { stale: true } }), async () => { throw new Error("MTA unavailable"); }]) {

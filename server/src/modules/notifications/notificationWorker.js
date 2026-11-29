@@ -4,6 +4,8 @@ import { alertKey, alertPayload, departureOccurrence, departurePayload, followed
 import { createDelivery, deliveryConfig } from "./notificationDelivery.js";
 import { notificationStore } from "./notificationStore.js";
 
+const deliveryId = (account, target, key, daily = false) => hash([account._id, ...(!daily ? [account.revision] : []), target.channel, ...(target.pushPublicKey ? [target.pushPublicKey] : []), key].join(":"));
+
 export function createNotificationWorker({ store = notificationStore, getAlerts = getServiceAlerts, config = deliveryConfig(), delivery = createDelivery(), now = () => new Date() } = {}) {
     const owner = randomUUID();
     let active;
@@ -33,13 +35,18 @@ export function createNotificationWorker({ store = notificationStore, getAlerts 
             const liveKeys = liveAlerts ? new Set(liveAlerts.filter((a) => a.status === "current").map(alertKey)) : null;
             for (const account of accounts) {
                 if (stopped || leaseLost) break;
-                const channels = ["browser", "email"].filter((c) => account.settings[`${c}Enabled`] && config[c]);
-                if (!channels.length) continue;
                 const uid = account._id;
-                async function queue(key, kind, payload, lifetimeMs) {
-                    for (const channel of channels) {
-                        const id = hash(`${uid}:${account.revision}:${channel}:${key}`);
-                        await store.enqueue({ _id: id, uid, revision: account.revision, channel, kind, payload: { ...payload, tag: id },
+                // Queue every connected key before advancing the shared alert baseline.
+                // Delivery is restricted to a worker holding that job's VAPID key.
+                const keys = account.settings.browserEnabled ? await subscriptions.distinct("publicKey", { uid }) : [];
+                const targets = [...keys.filter((key) => typeof key === "string" && key).map((pushPublicKey) => ({ channel: "browser", pushPublicKey })), ...(account.settings.emailEnabled ? [{ channel: "email" }] : [])];
+                if (!targets.length) continue;
+                async function queue(key, kind, payload, lifetimeMs, daily = false) {
+                    const alreadySent = daily && await events.findOne({ _id: hash(`${uid}:browser:${key}`), state: "sent" });
+                    for (const target of targets) {
+                        if (alreadySent && target.channel === "browser") continue;
+                        const id = deliveryId(account, target, key, daily);
+                        await store.enqueue({ _id: id, uid, revision: account.revision, ...target, kind, payload: { ...payload, tag: id },
                             createdAt: time, deadline: new Date(+time + lifetimeMs), expiresAt: new Date(+time + 30 * 86400000) });
                     }
                 }
@@ -59,22 +66,19 @@ export function createNotificationWorker({ store = notificationStore, getAlerts 
                 // Daily keys intentionally exclude the settings revision: editing a preference
                 // during the departure minute must not create another reminder that same day.
                 if (occurrence) {
-                    for (const channel of channels) {
-                        const id = hash(`${uid}:${channel}:departure:${occurrence}`);
-                        await store.enqueue({ _id: id, uid, revision: account.revision, channel, kind: "departure",
-                            payload: { ...departurePayload(account.settings, uid), tag: id }, createdAt: time,
-                            deadline: new Date(+time + 2 * 60000), expiresAt: new Date(+time + 30 * 86400000) });
-                    }
+                    await queue(`departure:${occurrence}`, "departure", departurePayload(account.settings, uid), 2 * 60000, true);
                 }
             }
 
             // Claim durable jobs so a restart or an additional API process does not re-send them.
             for (let count = 0; count < 50 && !stopped && !leaseLost; count++) {
                 const at = now();
-                const job = await events.findOneAndUpdate({ $or: [
+                const destinations = [...(config.browser ? [{ channel: "browser", pushPublicKey: config.publicKey }, { channel: "browser", pushPublicKey: { $exists: false } }] : []), ...(config.email ? [{ channel: "email" }] : [])];
+                if (!destinations.length) break;
+                const job = await events.findOneAndUpdate({ $and: [{ $or: [
                     { state: { $in: ["pending", "retrying"] }, nextAttempt: { $lte: at } },
                     { state: "sending", leaseUntil: { $lte: at } },
-                ] }, { $set: { state: "sending", leaseUntil: new Date(+at + 120000) }, $inc: { attempts: 1 } }, { sort: { createdAt: 1 }, returnDocument: "after" });
+                ] }, { $or: destinations }] }, { $set: { state: "sending", leaseUntil: new Date(+at + 120000) }, $inc: { attempts: 1 } }, { sort: { createdAt: 1 }, returnDocument: "after" });
                 if (!job) break;
                 const account = await preferences.findOne({ _id: job.uid });
                 if (!account || account.revision !== job.revision || !account.settings[`${job.channel}Enabled`] || !config[job.channel] || +(job.deadline ?? job.expiresAt) < +at) {
@@ -82,6 +86,20 @@ export function createNotificationWorker({ store = notificationStore, getAlerts 
                     continue;
                 }
                 try {
+                    // Preserve queued jobs from older versions by splitting them
+                    // into key-specific jobs instead of deleting other browsers.
+                    if (job.channel === "browser" && !job.pushPublicKey) {
+                        const oldKeys = await subscriptions.distinct("publicKey", { uid: job.uid, ...(job.subscriptionId ? { _id: job.subscriptionId } : {}) });
+                        const occurrence = job.kind === "departure" ? departureOccurrence(account.settings.departure, job.createdAt) : null;
+                        for (const pushPublicKey of oldKeys.filter((key) => typeof key === "string" && key)) {
+                            const target = { channel: "browser", pushPublicKey };
+                            const id = job.kind === "alert" && job.payload.fingerprint ? deliveryId(account, target, `alert:${job.payload.fingerprint}`) : occurrence ? deliveryId(account, target, `departure:${occurrence}`, true) : hash(`${job._id}:${pushPublicKey}`);
+                            await store.enqueue({ _id: id, uid: job.uid, revision: job.revision, ...target, kind: job.kind, subscriptionId: job.subscriptionId,
+                                payload: { ...job.payload, tag: id }, createdAt: job.createdAt, deadline: job.deadline, expiresAt: job.expiresAt, deliveredDevices: job.deliveredDevices ?? [] });
+                        }
+                        await events.updateOne({ _id: job._id }, { $set: { state: "superseded" } });
+                        continue;
+                    }
                     if (job.kind === "alert") {
                         if (!liveKeys) throw new Error("ALERT_FEED_UNAVAILABLE");
                         if (!liveKeys.has(job.payload.fingerprint)) {
@@ -93,21 +111,17 @@ export function createNotificationWorker({ store = notificationStore, getAlerts 
                         if (!account.email) throw new Error("VERIFIED_EMAIL_REQUIRED");
                         await delivery.email(account.email, job.payload, account.unsubscribeToken, job._id);
                     } else {
-                        const devices = await subscriptions.find({ uid: job.uid, ...(job.subscriptionId ? { _id: job.subscriptionId } : {}) }).toArray();
+                        const devices = await subscriptions.find({ uid: job.uid, publicKey: config.publicKey, ...(job.subscriptionId ? { _id: job.subscriptionId } : {}) }).toArray();
                         let delivered = job.deliveredDevices ?? [];
                         let failed = false;
                         for (const device of devices) {
                             if (delivered.includes(device._id)) continue;
-                            if (device.publicKey !== config.publicKey) {
-                                await subscriptions.deleteOne({ _id: device._id, uid: job.uid });
-                                continue;
-                            }
                             try {
                                 await delivery.push(device.subscription, job.payload);
                                 delivered.push(device._id);
                                 await events.updateOne({ _id: job._id }, { $addToSet: { deliveredDevices: device._id } });
                             } catch (e) {
-                                if ([404, 410].includes(e.statusCode)) await subscriptions.deleteOne({ _id: device._id, uid: job.uid });
+                                if ([404, 410].includes(e.statusCode)) await subscriptions.deleteOne({ _id: device._id, uid: job.uid, publicKey: device.publicKey, updatedAt: device.updatedAt });
                                 else failed = true;
                             }
                         }

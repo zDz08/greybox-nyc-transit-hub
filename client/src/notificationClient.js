@@ -9,7 +9,7 @@ export async function notificationRequest(user, path = "", options = {}) {
     });
     if (response.status === 204) return null;
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error?.message || "Could not update reminders. Please try again.");
+    if (!response.ok) throw Object.assign(new Error(result.error?.message || "Could not update reminders. Please try again."), { code: result.error?.code, status: response.status });
     return result.data;
 }
 const endpointId = async (endpoint) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(endpoint)))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -30,13 +30,35 @@ export async function syncNotificationOwner(uid) {
     if (registration?.active?.scriptURL.endsWith("/notification-sw.js")) await sendOwner(registration, uid);
 }
 
-export async function localSubscriptionId() {
+const publicKeyBytes = (key) => Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+const usesKey = (subscription, key) => {
+    if (!key || !subscription?.options?.applicationServerKey) return false;
+    const actual = new Uint8Array(subscription.options.applicationServerKey), expected = publicKeyBytes(key);
+    return actual.length === expected.length && actual.every((v, i) => v === expected[i]);
+};
+
+export async function localSubscriptionId(publicKey) {
     if (!browserPushSupported()) return null;
     try {
+        if (Notification.permission !== "granted") return null;
         const registration = await navigator.serviceWorker.getRegistration("/");
+        if (!registration?.active?.scriptURL.endsWith("/notification-sw.js")) return null;
         const subscription = await registration?.pushManager.getSubscription();
+        if (publicKey && !usesKey(subscription, publicKey)) return null;
         return subscription ? endpointId(subscription.endpoint) : null;
     } catch { return null; }
+}
+
+export async function readNotificationConnection(user, options = {}) {
+    const state = await notificationRequest(user, "", options);
+    const deviceId = state.delivery.browserConfigured ? await localSubscriptionId(state.delivery.publicKey) : null;
+    return { state, deviceId, connected: Boolean(deviceId && state.subscriptionIds.includes(deviceId)) };
+}
+
+export async function sendBrowserTest(user) {
+    const connection = await readNotificationConnection(user);
+    if (!connection.connected) throw Object.assign(new Error("This browser is no longer connected. Choose Enable this browser to reconnect, then save preferences."), { code: "BROWSER_NOT_CONNECTED" });
+    return notificationRequest(user, "/test", { method: "POST", body: JSON.stringify({ channel: "browser", subscriptionId: connection.deviceId }) });
 }
 
 export async function browserDeliveryStatus(uid) {
@@ -52,22 +74,22 @@ export async function browserDeliveryStatus(uid) {
     });
 }
 
-export async function connectBrowser(user, publicKey) {
+export async function connectBrowser(user) {
     if (!browserPushSupported()) throw new Error("This browser does not support Web Push here. Use HTTPS or localhost in a supported browser.");
     // Called only by the Enable button, never on page load.
     const permission = await Notification.requestPermission();
     if (permission !== "granted") throw new Error(permission === "denied" ? "Notifications are blocked. Allow them in this site's browser settings, then try again." : "Notification permission was not granted.");
+    const state = await notificationRequest(user);
+    const publicKey = state.delivery.publicKey;
+    if (!state.delivery.browserConfigured || !publicKey) throw new Error("Browser delivery has not been configured on this server.");
     await navigator.serviceWorker.register("/notification-sw.js", { scope: "/" });
     const registration = await navigator.serviceWorker.ready;
     await sendOwner(registration, user.uid);
-    const key = Uint8Array.from(atob(publicKey.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+    const key = publicKeyBytes(publicKey);
     let subscription = await registration.pushManager.getSubscription();
-    if (subscription?.options.applicationServerKey) {
-        const old = new Uint8Array(subscription.options.applicationServerKey);
-        if (old.length !== key.length || old.some((v, i) => v !== key[i])) { await subscription.unsubscribe(); subscription = null; }
-    }
+    if (subscription && !usesKey(subscription, publicKey)) { await subscription.unsubscribe(); subscription = null; }
     subscription ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-    const result = await notificationRequest(user, "/subscriptions", { method: "POST", body: JSON.stringify(subscription.toJSON()) });
+    const result = await notificationRequest(user, "/subscriptions", { method: "POST", body: JSON.stringify({ ...subscription.toJSON(), applicationServerKey: publicKey }) });
     return result.id;
 }
 
