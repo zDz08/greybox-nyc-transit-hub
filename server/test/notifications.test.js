@@ -66,6 +66,20 @@ test("derives watched lines without pretending a station pair is a fixed itinera
     assert.deepEqual(followedRoutes({ ...defaultPreferences(), followSavedLines: false }, [{ routeId: "N" }]), []);
 });
 
+test("reminders preserve accessibility-tagged saved commutes and unrelated profile fields", async () => {
+    const store = await freshStore();
+    const { users } = await store.collections();
+    const profile = { _id: owner.uid, email: owner.email, displayName: "Existing teammate profile", savedCommutes: [
+        { id: "pair-R16:R20", origin: { id: "R16", name: "Times Sq" }, destination: { id: "R20", name: "23 St" }, accessibilityMode: true },
+        { id: "R16:N:R16N", stationId: "R16", routeId: "N", stopId: "R16N", accessibilityMode: true },
+    ] };
+    await users.insertOne(profile);
+    await store.save(owner, { ...defaultPreferences(), routeIds: ["R"] }, null, []);
+    const state = await store.state(owner, config);
+    assert.deepEqual(state.effectiveRoutes, ["N", "R"]);
+    assert.deepEqual(await users.findOne({ _id: owner.uid }), profile);
+});
+
 test("departure scheduling uses New York time, weekdays, jitter tolerance and DST", () => {
     const schedule = { ...defaultPreferences().departure, enabled: true };
     assert.equal(departureOccurrence(schedule, new Date("2026-11-30T13:00:00Z")), "2026-11-30:08:00");

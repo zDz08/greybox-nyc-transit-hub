@@ -1,6 +1,12 @@
 # Project review before notification work
 
-Reviewed GitHub main `8f6b391` on November 28, 2026. The notification feature is local on `feat/commute-notifications`, pending the user's review; it has not been pushed or merged.
+Initially reviewed GitHub main `8f6b391` on November 28, 2026, then integrated the newer main `fcfd037` before preparing `feat/commute-notifications` for review.
+
+## Compatibility with the latest teammate changes
+
+Main added shared station search with line badges, accessibility settings shared between Map and Saved, saved card navigation state, unified 800px page widths, and centered account form controls. These updates are preserved. Notification navigation is added alongside the new shared station/accessibility state in `main.jsx`; notification CSS follows the shared page width and does not replace the account stylesheet.
+
+Reminder preferences, subscriptions, and delivery jobs remain in separate collections. Accessibility-tagged saved commutes and existing user fields are preserved. Saved origin–destination pairs still require explicit line selection for notifications because their calculated route is not a fixed saved line.
 
 ## Latest team changes
 
