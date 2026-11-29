@@ -1,7 +1,7 @@
 import SavedStationField from "./savedStationField.jsx";
 import { LineBadge } from "./lineBadge.jsx";
 import { SavedCard, SavedIcon } from "./savedTransitUi.jsx";
-import { readResults, writeResults } from "./commuteResultsCache.js";
+import { readCardView, readResults, writeCardView, writeResults } from "./commuteResultsCache.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAccount } from "./accountContext.jsx";
 import { useServiceAlerts } from "./serviceAlertsContext.jsx";
@@ -147,22 +147,31 @@ export function SavedItinerary({ plan, onOpen, onOpenAlerts }) {
     const { session, changeSavedCommute, mutation } = useAccount();
     const uid = session.user.uid;
     const [origin, destination] = endpoints(plan);
-    const [open, setOpen] = useState(false);
+    const [view, setView] = useState(() => readCardView(uid, plan.id));
+    const { open, selectedId } = view;
     const [snapshot, setSnapshot] = useState(() => readResults(uid, plan.id));
-    const [selected, setSelected] = useState(null);
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
     const [refresh, setRefresh] = useState(false);
     const [retryToken, setRetryToken] = useState(0);
     const options = snapshot?.routes;
+    const selected = options?.find((option) => option.id === selectedId);
     const actionRef = useRef(null);
     const choicesRef = useRef(null);
     const returnFocusTo = useRef(null);
+    const focusSelectedDetails = useRef(false);
+
+    function changeView(nextOpen, nextSelectedId = null) {
+        const next = { open: nextOpen, selectedId: nextSelectedId };
+        writeCardView(uid, plan.id, next);
+        setView(next);
+    }
 
     useEffect(() => {
-        if (selected) {
+        if (selected && focusSelectedDetails.current) {
+            focusSelectedDetails.current = false;
             actionRef.current?.focus();
-        } else if (returnFocusTo.current) {
+        } else if (!selected && returnFocusTo.current) {
             const choices = choicesRef.current?.querySelectorAll("button");
             const previous = [...(choices ?? [])].find(
                 (button) => button.dataset.routeOption === returnFocusTo.current,
@@ -191,7 +200,6 @@ export function SavedItinerary({ plan, onOpen, onOpenAlerts }) {
                 const next = { routes, generatedAt };
                 writeResults(uid, plan.id, next);
                 setSnapshot(next);
-                setSelected(null);
                 setRefresh(false);
                 setLoading(false);
             })
@@ -235,12 +243,12 @@ export function SavedItinerary({ plan, onOpen, onOpenAlerts }) {
             onAction={() => {
                 if (selected) {
                     returnFocusTo.current = selected.id;
-                    setSelected(null);
+                    changeView(true);
                     return;
                 }
                 setError("");
                 setRefresh(false);
-                setOpen(!open);
+                changeView(!open);
             }}
             removeLabel={`Remove commute from ${origin.name} to ${destination.name}`}
             busy={mutation.busy}
@@ -276,6 +284,7 @@ export function SavedItinerary({ plan, onOpen, onOpenAlerts }) {
                             disabled={loading}
                             onClick={() => {
                                 setError("");
+                                changeView(true);
                                 setRefresh(true);
                                 setRetryToken((previous) => previous + 1);
                             }}
@@ -292,7 +301,10 @@ export function SavedItinerary({ plan, onOpen, onOpenAlerts }) {
                                 className="commute-choice"
                                 data-route-option={option.id}
                                 disabled={loading}
-                                onClick={() => setSelected(option)}
+                                onClick={() => {
+                                    focusSelectedDetails.current = true;
+                                    changeView(true, option.id);
+                                }}
                             >
                                 <strong>{option.labels.join(" · ")}</strong>
                                 <span className="saved-line-chain">
