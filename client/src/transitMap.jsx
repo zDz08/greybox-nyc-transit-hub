@@ -830,10 +830,6 @@ export default function TransitMap({
         ? stationRoutes?.[selectedStation.properties.id] ?? []
         : [];
 
-    function isStationBlocked() {
-        return stationRoutes === null;
-    }
-
     const effectiveAdaOnly = accessibilityMode && adaOnly;
     const shouldShowResults =
         stationStatus === "ready" && searchOpen && (Boolean(query.trim()) || effectiveAdaOnly);
@@ -869,6 +865,8 @@ export default function TransitMap({
                     ref={searchRef}
                     onBlur={(event) => {
                         const next = event.relatedTarget;
+                        // A touch can blur the input without focusing the tapped button.
+                        if (!next) return;
                         const staysInSearch =
                             next instanceof Element &&
                             event.currentTarget.contains(next) &&
@@ -1025,12 +1023,13 @@ export default function TransitMap({
                                         <button
                                             key={station.properties.id}
                                             type="button"
-                                            disabled={isStationBlocked(station)}
                                             data-station-result
-                                                onClick={() => {
-                                                    selectStation(station);
-                                                    setSearchOpen(false);
-                                                }}
+                                            onMouseDown={event => event.preventDefault()}
+                                            onClick={() => {
+                                                selectStation(station);
+                                                setSearchOpen(false);
+                                                searchRef.current?.querySelector('input[type="search"]')?.blur();
+                                            }}
                                         >
                                             <StationSearchResult
                                                 name={station.properties.name}

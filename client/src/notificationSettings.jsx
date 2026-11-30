@@ -12,6 +12,11 @@ const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export default function NotificationSettings() {
     const { session } = useAccount();
     const user = session.user;
+    const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const needsHomeScreen = appleMobile && !navigator.standalone &&
+        !window.matchMedia("(display-mode: standalone)").matches;
+    const canEnablePush = !needsHomeScreen && browserPushSupported();
     const [state, setState] = useState(null);
     const [draft, setDraft] = useState(null);
     const [deviceId, setDeviceId] = useState(null);
@@ -107,9 +112,9 @@ export default function NotificationSettings() {
                     <h3>Notification delivery</h3>
                     <div className="notification-settings__channel">
                         <div><strong>Browser notifications</strong><p>Updates on this device, even when the Greybox tab is closed. Browser and system restrictions may apply.</p>
-                            <span className={`notification-settings__badge ${connected && state.settings.browserEnabled ? "is-on" : ""}`}>{!browserPushSupported() ? "Not supported here" : !state.delivery.browserConfigured ? "Setup needed" : connectionUnavailable ? "Connection not verified" : connected ? state.settings.browserEnabled ? "Connected" : draft.browserEnabled ? "Save to activate" : "Reminders off" : "Not connected"}</span>
+                            <span className={`notification-settings__badge ${connected && state.settings.browserEnabled ? "is-on" : ""}`}>{needsHomeScreen ? "Add to Home Screen" : !canEnablePush ? "Not supported here" : !state.delivery.browserConfigured ? "Setup needed" : connectionUnavailable ? "Connection not verified" : connected ? state.settings.browserEnabled ? "Connected" : draft.browserEnabled ? "Save to activate" : "Reminders off" : "Not connected"}</span>
                         </div>
-                        <button type="button" disabled={!browserPushSupported() || !state.delivery.browserConfigured} onClick={() => void action(async (current) => {
+                        <button type="button" disabled={!canEnablePush || !state.delivery.browserConfigured} onClick={() => void action(async (current) => {
                             if (connected) {
                                 await disconnectBrowser(user);
                                 if (!current()) return;
@@ -125,6 +130,7 @@ export default function NotificationSettings() {
                             }
                         })}>{connected ? "Disconnect this browser" : "Enable this browser"}</button>
                     </div>
+                    {needsHomeScreen && <p className="notification-settings__hint">On iOS or iPadOS 16.4 or later, choose Share → Add to Home Screen. If offered, turn on Open as Web App. Open Greybox from the new icon, sign in, and choose Enable this browser.</p>}
                     {state.subscriptionIds.length > 0 && <label className="notification-settings__check"><input type="checkbox" checked={draft.browserEnabled} onChange={(e) => change("browserEnabled", e.target.checked)} />Allow reminders on my connected browsers</label>}
                     {connectionUnavailable && <p className="notification-settings__hint" role="status">Could not verify this browser's connection. Refresh status before sending a test.</p>}
                     {!state.delivery.browserConfigured && <p className="notification-settings__hint">The team needs to configure browser delivery before you can connect a device.</p>}
