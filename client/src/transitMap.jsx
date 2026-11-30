@@ -373,17 +373,22 @@ export default function TransitMap({
         if (!map) return;
 
         let stopped = false;
-        let stopAutoRefresh;
+        let refreshTimer;
         let requestController;
+        let routesLoaded = false;
+        let retryDelay = 3000;
+
+        // Fetch the schedule while MapLibre loads the basemap. Only drawing needs the style.
+        let markStyleReady;
+        const styleReady = new Promise(resolve => { markStyleReady = resolve; });
+        if (map.isStyleLoaded()) markStyleReady();
+        else map.once("load", markStyleReady);
 
         async function loadRouteShapes() {
-            if(stopped) return;
+            if (stopped) return;
 
             requestController = new AbortController();
-
-            const timeoutTimer = setTimeout(() => {
-                requestController.abort();
-            }, 15000);
+            const timeoutTimer = setTimeout(() => requestController.abort(), routesLoaded ? 15000 : 75000);
 
             try {
                 const response = await fetch("/api/transit/route-shapes", {
@@ -391,15 +396,14 @@ export default function TransitMap({
                     cache: "no-store",
                 });
 
-                if(!response.ok) {
-                    throw new Error(
-                        `Route shapes request failed: HTTP ${response.status}`
-                    );
+                if (!response.ok) {
+                    throw new Error(`Route shapes request failed: HTTP ${response.status}`);
                 }
 
                 const result = await response.json();
-
-                if(stopped) return;
+                clearTimeout(timeoutTimer);
+                await styleReady;
+                if (stopped) return;
 
                 if (
                     !result.stationRoutes ||
@@ -463,48 +467,35 @@ export default function TransitMap({
                 setStationDirections(result.stationDirections ?? {});
                 setStationRouteShapes(result.stationRouteShapes ?? {});
                 setRouteError("");
+                routesLoaded = true;
                 setRouteShapesReady(true);
             } catch (error) {
-                if(stopped) return;
-
+                if (stopped) return;
                 console.error("Failed to update route shapes:", error);
-
-                setRouteError(
-                    map.getSource("transit-routes")
-                        ? "Could not refresh routes. Showing the last loaded schedule."
-                        : "Could not load scheduled routes. Retrying automatically."
-                );
+                setRouteError(routesLoaded
+                    ? "Could not refresh routes. Showing the last loaded schedule."
+                    : "Could not load scheduled routes. Retrying automatically.");
             } finally {
                 clearTimeout(timeoutTimer);
+                if (!stopped) {
+                    refreshTimer = setTimeout(loadRouteShapes, routesLoaded ? 60000 : retryDelay);
+                    retryDelay = Math.min(retryDelay * 2, 30000);
+                }
             }
         }
 
-        function startTransitRefresh() {
-            if (stopped || stopAutoRefresh) return;
-
-            stopAutoRefresh = startAutoRefresh([
-                {
-                    name: "scheduled-service",
-                    run: loadRouteShapes,
-                },
-                {
-                    name: "realtime-arrivals",
-                    run: () => arrivalsRefreshRef.current?.(),
-                },
-            ]);
-        }
-
-        if (map.isStyleLoaded()) {
-            startTransitRefresh();
-        } else {
-            map.once("load", startTransitRefresh);
-        }
+        void loadRouteShapes();
+        const stopArrivals = startAutoRefresh([
+            { name: "realtime-arrivals", run: () => arrivalsRefreshRef.current?.() },
+        ]);
 
         return () => {
             stopped = true;
-            stopAutoRefresh?.();
+            clearTimeout(refreshTimer);
             requestController?.abort();
-            map.off("load", startTransitRefresh);
+            map.off("load", markStyleReady);
+            markStyleReady();
+            stopArrivals();
         };
     }, []);
 

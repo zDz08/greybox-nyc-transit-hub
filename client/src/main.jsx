@@ -87,6 +87,7 @@ function App() {
                             key={page.id}
                             type="button"
                             className="app-nav__button"
+                            aria-label={page.label}
                             aria-current={
                                 activePage === page.id ? "page" : undefined
                             }
@@ -101,7 +102,7 @@ function App() {
                                 </span>
                             )}
                             <NavigationIcon name={page.id} />
-                            <span>{page.label}</span>
+                            <span className={page.id === "map" ? "map-nav-label" : undefined}>{page.label}</span>
                         </button>
                     ))}
                 </div>
