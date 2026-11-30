@@ -20,9 +20,9 @@ The existing main features are still real project code/data, not a replacement d
 - The route planner uses static schedules, not live delays/cancellations. The result UI should label that limitation prominently; notices currently remain separate.
 - Fresh-clone and teammate handoff still require private Firebase/MongoDB configuration, Atlas network access, and matching GTFS runtime files. A GitHub clone alone is not a complete running environment.
 - The production frontend bundle remains around 1.48 MB before gzip. Lazy-loading the map is a future improvement.
-- Dependency audit reports one low and six moderate inherited issues in the Firebase/Google transitive dependency chain (fast-xml-parser, rimraf/glob/minimatch, google-gax/gaxios/gcp-metadata). No high/critical findings were reported. The new mail/push packages were not listed. Updating that chain is separate from this scoped feature; no blanket dependency fix was applied.
-- Full deployment and live email inbox delivery are not established by local builds/tests. GitHub contains no SMTP sender configuration. A real sender and always-on backend remain deployment tasks.
+- Dependency audit reports one low and six moderate inherited issues in the Firebase/Google transitive dependency chain (fast-xml-parser, rimraf/glob/minimatch, google-gax/gaxios/gcp-metadata). No high/critical findings were reported. The Web Push package was not listed. Updating that chain is separate from this scoped feature; no blanket dependency fix was applied.
+- Local builds and tests do not verify production delivery. Web Push still needs a configured, always-on backend.
 
 ## Notification feature verification
 
-See `notifications.md` for setup and behavior. Tests use disposable local MongoDB, local Firebase Auth emulator for the existing account suite, a local SMTP receiver, and test push subscriptions. They do not send to real users. Browser preview verifies persistence and responsive layout in the real app. Actual browser permission/push-provider delivery and real SMTP inbox placement must be checked with the user and configured sender before calling cloud delivery verified.
+See `notifications.md` for setup and behavior. Tests use disposable local MongoDB, local Firebase Auth emulator for the existing account suite, and test push subscriptions. They do not send to real users. Browser preview verifies persistence and responsive layout in the real app. Confirm browser permissions and receipt on a real device before treating production delivery as verified.

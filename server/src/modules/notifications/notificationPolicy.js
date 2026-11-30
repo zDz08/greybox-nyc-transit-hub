@@ -4,20 +4,20 @@ export const ROUTES = ["1", "2", "3", "4", "5", "6", "6X", "7", "7X", "A", "B", 
 const validRoutes = new Set(ROUTES);
 export const hash = (value) => createHash("sha256").update(value).digest("hex");
 export const defaultPreferences = () => ({
-    browserEnabled: false, emailEnabled: false, alertsEnabled: true,
+    browserEnabled: false, alertsEnabled: true,
     followSavedLines: true, routeIds: [],
     departure: { enabled: false, time: "08:00", days: [1, 2, 3, 4, 5], label: "Your commute" },
 });
 
 export function parsePreferences(body) {
     if (!body || typeof body !== "object" || Array.isArray(body)) return null;
-    const { browserEnabled, emailEnabled, alertsEnabled, followSavedLines, routeIds, departure } = body;
-    if ([browserEnabled, emailEnabled, alertsEnabled, followSavedLines].some((v) => typeof v !== "boolean")) return null;
+    const { browserEnabled, alertsEnabled, followSavedLines, routeIds, departure } = body;
+    if ([browserEnabled, alertsEnabled, followSavedLines].some((v) => typeof v !== "boolean")) return null;
     if (!Array.isArray(routeIds) || routeIds.length > ROUTES.length || routeIds.some((r) => !validRoutes.has(r))) return null;
     if (!departure || typeof departure.enabled !== "boolean" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(departure.time)) return null;
     if (!Array.isArray(departure.days) || !departure.days.length || departure.days.length > 7 || departure.days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) return null;
     if (typeof departure.label !== "string" || !departure.label.trim() || departure.label.length > 80 || /[\r\n]/.test(departure.label)) return null;
-    return { browserEnabled, emailEnabled, alertsEnabled, followSavedLines,
+    return { browserEnabled, alertsEnabled, followSavedLines,
         routeIds: [...new Set(routeIds)].sort(),
         departure: { enabled: departure.enabled, time: departure.time, days: [...new Set(departure.days)].sort(), label: departure.label.trim() } };
 }

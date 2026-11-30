@@ -7,22 +7,21 @@ import { after, before, test } from "node:test";
 import express from "express";
 import { MongoClient } from "mongodb";
 import { MongoMemoryServer } from "mongodb-memory-server";
-import { SMTPServer } from "smtp-server";
 import * as webPush from "web-push";
 import { alertKey, defaultPreferences, departureOccurrence, followedRoutes, hash, parsePreferences, parseSubscription } from "../src/modules/notifications/notificationPolicy.js";
 import { createNotificationStore } from "../src/modules/notifications/notificationStore.js";
 import { createNotificationRouter } from "../src/modules/notifications/notifications.routes.js";
 import { createNotificationWorker } from "../src/modules/notifications/notificationWorker.js";
-import { createDelivery } from "../src/modules/notifications/notificationDelivery.js";
+import { createDelivery, deliveryConfig } from "../src/modules/notifications/notificationDelivery.js";
 
 const vapid = webPush.generateVAPIDKeys();
-const config = { browser: true, email: true, worker: true, publicKey: vapid.publicKey, publicUrl: "http://localhost:5173" };
+const config = { browser: true, worker: true, publicKey: vapid.publicKey };
 const subscription = (suffix = "device") => {
     const key = createECDH("prime256v1"); key.generateKeys();
     return { endpoint: `https://fcm.googleapis.com/fcm/send/${suffix}`, keys: { p256dh: key.getPublicKey().toString("base64url"), auth: randomBytes(16).toString("base64url") } };
 };
-const owner = { uid: "owner", email: "owner@example.test", email_verified: true };
-const other = { uid: "other", email: "other@example.test", email_verified: true };
+const owner = { uid: "owner" };
+const other = { uid: "other" };
 const alert = (id, route = "N", title = "Delays", status = "current") => ({ id, title, description: "MTA test fixture", type: "Delays", routeIds: [route], activePeriods: [{ start: 1, end: null }], status });
 let mongo, client, db;
 before(async () => {
@@ -36,8 +35,8 @@ async function api(store, options = {}) {
     const app = express(); app.use(express.json());
     const authorize = (req, res, next) => {
         const id = req.get("Authorization")?.slice(7);
-        if (!["owner", "other", "unverified"].includes(id)) return res.sendStatus(401);
-        req.auth = id === "other" ? other : { ...owner, email_verified: id !== "unverified" }; next();
+        if (!["owner", "other"].includes(id)) return res.sendStatus(401);
+        req.auth = id === "other" ? other : owner; next();
     };
     app.use("/api/notifications", createNotificationRouter({ store, config, authorize, getAlerts: async () => ({ data: { alerts: [alert("baseline")] }, meta: { stale: false } }), ...options }));
     const server = app.listen(0, "127.0.0.1"); await once(server, "listening");
@@ -50,7 +49,7 @@ async function api(store, options = {}) {
 const close = (server) => new Promise((resolve) => server.close(resolve));
 
 test("two developers sharing MongoDB preserve connections and route tests, alerts and departures to the matching worker", async () => {
-    const store = await freshStore(), configB = { ...config, publicKey: webPush.generateVAPIDKeys().publicKey, email: false };
+    const store = await freshStore(), configB = { ...config, publicKey: webPush.generateVAPIDKeys().publicKey };
     const deviceA = subscription("developer-a"), deviceB = subscription("developer-b");
     const idA = await store.subscribe(owner.uid, deviceA, config.publicKey), idB = await store.subscribe(owner.uid, deviceB, configB.publicKey);
     await store.save(owner, { ...defaultPreferences(), browserEnabled: true, routeIds: ["N"], departure: { ...defaultPreferences().departure, enabled: true } }, null, []);
@@ -149,7 +148,7 @@ test("pending baseline allows tests and departures without replaying old alerts 
 test("validates settings and subscriptions; blocks arbitrary/private outbound destinations", () => {
     const defaults = defaultPreferences();
     assert.deepEqual(parsePreferences(defaults), defaults);
-    assert.equal(parsePreferences({ ...defaults, emailEnabled: "true" }), null);
+    assert.equal(parsePreferences({ ...defaults, browserEnabled: "true" }), null);
     assert.equal(parsePreferences({ ...defaults, routeIds: ["UNKNOWN"] }), null);
     assert.equal(parsePreferences({ ...defaults, departure: { ...defaults.departure, time: "25:01" } }), null);
     assert.equal(parsePreferences({ ...defaults, departure: { ...defaults.departure, days: [] } }), null);
@@ -166,7 +165,7 @@ test("derives watched lines without pretending a station pair is a fixed itinera
 test("reminders preserve accessibility-tagged saved commutes and unrelated profile fields", async () => {
     const store = await freshStore();
     const { users } = await store.collections();
-    const profile = { _id: owner.uid, email: owner.email, displayName: "Existing teammate profile", savedCommutes: [
+    const profile = { _id: owner.uid, email: "owner@example.test", displayName: "Existing teammate profile", savedCommutes: [
         { id: "pair-R16:R20", origin: { id: "R16", name: "Times Sq" }, destination: { id: "R20", name: "23 St" }, accessibilityMode: true },
         { id: "R16:N:R16N", stationId: "R16", routeId: "N", stopId: "R16N", accessibilityMode: true },
     ] };
@@ -189,19 +188,17 @@ test("departure scheduling uses New York time, weekdays, jitter tolerance and DS
     assert.equal(departureOccurrence({ ...fall, time: "02:59" }, new Date("2026-03-08T07:00:00Z")), null);
 });
 
-test("APIs enforce authentication, verified email, channel readiness, optimistic updates and owner isolation", async () => {
+test("APIs enforce authentication, browser readiness, optimistic updates and owner isolation", async () => {
     const store = await freshStore(); const { server, request } = await api(store);
     try {
         assert.equal((await request("GET", "", "unknown")).status, 401);
         let current = (await request("GET")).body.data;
-        assert.equal(current.settings.emailEnabled, false);
-        assert.equal((await request("PUT", "", "unverified", { ...defaultPreferences(), emailEnabled: true, revision: null })).status, 400);
+        assert.deepEqual(current.settings, defaultPreferences());
         assert.equal((await request("PUT", "", "owner", { ...defaultPreferences(), browserEnabled: true, revision: null })).status, 400);
         const device = (await request("POST", "/subscriptions", "owner", subscription())).body.data.id;
-        const settings = { ...defaultPreferences(), emailEnabled: true, browserEnabled: true, routeIds: ["N"] };
+        const settings = { ...defaultPreferences(), browserEnabled: true, routeIds: ["N"] };
         let saved = await request("PUT", "", "owner", { ...settings, revision: null });
         assert.equal(saved.status, 200); current = saved.body.data;
-        assert.equal(current.email, owner.email);
         assert.equal(current.subscriptionIds[0], device);
         assert.equal((await request("PUT", "", "owner", { ...settings, revision: null })).status, 409);
         const stored = await (await store.collections()).preferences.findOne({ _id: owner.uid });
@@ -218,61 +215,82 @@ test("APIs enforce authentication, verified email, channel readiness, optimistic
     } finally { await close(server); }
 });
 
-test("email requires configured sender; unsubscribe GET is safe and POST cancels only email", async () => {
-    const store = await freshStore();
-    const disabled = await api(store, { config: { ...config, email: false } });
-    assert.equal((await disabled.request("PUT", "", "owner", { ...defaultPreferences(), emailEnabled: true, revision: null })).status, 503);
-    await close(disabled.server);
+test("upgrading preserves browser opt-in and pending pushes without reviving a retired delivery channel", async () => {
+    const store = await freshStore(), { preferences, events } = await store.collections();
+    const time = new Date("2026-11-30T13:00:00Z");
+    const settings = { ...defaultPreferences(), browserEnabled: true, alertsEnabled: false };
+    const oldFields = { email: "old@example.test", unsubscribeToken: "old-token", unsubscribeHash: hash("old-token") };
+    const device = subscription("existing");
+    const id = await store.subscribe(owner.uid, device, config.publicKey);
+    await store.subscribe(other.uid, subscription("opted-out"), config.publicKey);
+    await preferences.insertMany([
+        { _id: owner.uid, revision: "kept", settings: { ...settings, emailEnabled: true }, ...oldFields },
+        { _id: other.uid, revision: "off", settings: { ...settings, emailEnabled: true, browserEnabled: false,
+            departure: { ...settings.departure, enabled: true } } },
+    ]);
+    const job = { uid: owner.uid, revision: "kept", kind: "test", createdAt: time, expiresAt: new Date(+time + 86400000) };
+    await store.enqueue({ ...job, _id: "old-mail", channel: "email", payload: { title: "Old delivery" } });
+    await store.enqueue({ ...job, _id: "old-push", channel: "browser", pushPublicKey: config.publicKey, payload: { title: "Pending push" } });
+    const sent = [];
+    const worker = createNotificationWorker({ store, config, now: () => time, delivery: { push: async (s, p) => sent.push([s.endpoint, p.title]) } });
     const { server, request } = await api(store);
     try {
-        const device = await store.subscribe(owner.uid, subscription(), vapid.publicKey);
-        await store.save(owner, { ...defaultPreferences(), emailEnabled: true, browserEnabled: true }, null, []);
-        const { preferences, subscriptions } = await store.collections();
-        const doc = await preferences.findOne({ _id: owner.uid });
-        const link = `/unsubscribe?token=${doc.unsubscribeToken}`;
-        assert.equal((await request("GET", link, "unknown")).status, 200);
-        assert.equal((await preferences.findOne({ _id: owner.uid })).settings.emailEnabled, true);
-        assert.equal((await request("POST", link, "unknown", { confirm: "yes" })).status, 200);
-        const updated = await preferences.findOne({ _id: owner.uid });
-        assert.equal(updated.settings.emailEnabled, false); assert.equal(updated.settings.browserEnabled, true);
-        assert.equal(await subscriptions.countDocuments({ _id: device }), 1);
-        assert.equal((await request("POST", "/unsubscribe?token=invalid", "unknown", { confirm: "yes" })).status, 400);
-    } finally { await close(server); }
+        const state = (await request("GET")).body.data;
+        assert.deepEqual(state.settings, settings);
+        assert.equal(state.revision, "kept");
+        assert.deepEqual(state.subscriptionIds, [id]);
+        assert.deepEqual(state.recent.map((item) => item.id), ["old-push"]);
+        assert.ok(!("email" in state) && !("emailVerified" in state) && !("emailConfigured" in state.delivery));
+        assert.equal((await request("GET", "", "other")).body.data.settings.browserEnabled, false);
+        for (const method of ["GET", "POST"]) {
+            assert.equal((await request(method, "/unsubscribe?token=old-token")).status, 404);
+        }
+        assert.equal((await request("POST", "/test", "owner", { channel: "email", subscriptionId: id })).status, 400);
+        await worker.tick();
+        assert.deepEqual(sent, [[device.endpoint, "Pending push"]]);
+        assert.equal((await events.findOne({ _id: "old-mail" })).attempts, 0);
+        assert.equal(await events.countDocuments({ uid: other.uid }), 0);
+        const updated = await request("PUT", "", "owner", { ...settings, emailEnabled: true, revision: "kept" });
+        assert.equal(updated.status, 200);
+        assert.deepEqual(updated.body.data.settings, settings);
+        assert.deepEqual((await preferences.findOne({ _id: owner.uid })).settings, settings);
+        assert.equal((await request("POST", "/test", "owner", { channel: "browser", subscriptionId: id })).status, 202);
+    } finally { await worker.stop(); await close(server); }
 });
 
 test("worker baselines old alerts, deduplicates alerts and departures across restarts, skips stale/unrelated data", async () => {
     const store = await freshStore(); const { users, events } = await store.collections();
     let time = new Date("2026-11-30T13:00:00Z"); let feed = [alert("baseline")]; let stale = false;
-    const settings = { ...defaultPreferences(), emailEnabled: true, browserEnabled: true, departure: { ...defaultPreferences().departure, enabled: true } };
+    const settings = { ...defaultPreferences(), browserEnabled: true, departure: { ...defaultPreferences().departure, enabled: true } };
     await users.insertOne({ _id: owner.uid, savedCommutes: [{ routeId: "N" }] });
     await store.subscribe(owner.uid, subscription(), vapid.publicKey);
     await store.save(owner, settings, null, [alertKey(feed[0])]);
-    const sent = []; const delivery = { push: async (s, p) => sent.push(["browser", p]), email: async (a, p) => { assert.equal(a, owner.email); sent.push(["email", p]); } };
+    const sent = []; const delivery = { push: async (s, p) => sent.push(p) };
     const options = { store, delivery, config, now: () => time, getAlerts: async () => ({ data: { alerts: feed }, meta: { stale } }) };
     let worker = createNotificationWorker(options);
-    await worker.tick(); assert.equal(sent.length, 2); assert.ok(sent.every(([, p]) => p.kind === "departure"));
+    await worker.tick(); assert.equal(sent.length, 1); assert.ok(sent[0].kind === "departure");
     await worker.stop(); worker = createNotificationWorker(options);
-    await worker.tick(); assert.equal(sent.length, 2);
+    await worker.tick(); assert.equal(sent.length, 1);
     feed = [...feed, alert("new"), alert("unrelated", "A"), alert("future", "N", "Later", "upcoming")];
-    await worker.tick(); assert.equal(sent.length, 4);
-    await worker.tick(); assert.equal(sent.length, 4);
-    stale = true; feed.push(alert("stale")); await worker.tick(); assert.equal(sent.length, 4);
+    await worker.tick(); assert.equal(sent.length, 2);
+    await worker.tick(); assert.equal(sent.length, 2);
+    stale = true; feed.push(alert("stale")); await worker.tick(); assert.equal(sent.length, 2);
     stale = false; feed = feed.filter((a) => a.id !== "stale");
     const prefs = await (await store.collections()).preferences.findOne({ _id: owner.uid });
     await store.save(owner, settings, prefs.revision, feed.filter((a) => a.status === "current").map(alertKey));
-    await worker.tick(); assert.equal(sent.length, 4); // preference edits don't repeat today's departure
-    time = new Date("2026-12-01T13:00:00Z"); await worker.tick(); assert.equal(sent.length, 6);
-    assert.equal(await events.countDocuments({ state: "sent" }), 6);
+    await worker.tick(); assert.equal(sent.length, 2); // preference edits don't repeat today's departure
+    time = new Date("2026-12-01T13:00:00Z"); await worker.tick(); assert.equal(sent.length, 3);
+    assert.equal(await events.countDocuments({ state: "sent" }), 3);
     await worker.stop();
 });
 
-test("worker retries failures without re-sending successful devices, prunes expired subscriptions and honors unsubscribe", async () => {
+test("worker retries failures without re-sending successful devices, prunes expired subscriptions and honors opt-out", async () => {
     const store = await freshStore(); let time = new Date("2026-11-30T13:00:00Z");
     const good = subscription("good"), flaky = subscription("flaky"), expired = subscription("expired");
     await store.subscribe(owner.uid, good, vapid.publicKey); await store.subscribe(owner.uid, flaky, vapid.publicKey); await store.subscribe(owner.uid, expired, vapid.publicKey);
-    await store.save(owner, { ...defaultPreferences(), browserEnabled: true, emailEnabled: true, departure: { ...defaultPreferences().departure, enabled: true } }, null, []);
+    await store.save(owner, { ...defaultPreferences(), browserEnabled: true, departure: { ...defaultPreferences().departure, enabled: true } }, null, []);
     let failed = false; const sent = [];
-    const delivery = { email: async () => sent.push("email"), push: async (s) => {
+    const delivery = { push: async (s) => {
         if (s.endpoint === expired.endpoint) throw { statusCode: 410 };
         if (s.endpoint === flaky.endpoint && !failed) { failed = true; throw new Error("Temporary failure"); }
         sent.push(s.endpoint);
@@ -285,23 +303,17 @@ test("worker retries failures without re-sending successful devices, prunes expi
     assert.equal(await (await store.collections()).subscriptions.countDocuments({ uid: owner.uid }), 2);
     const { preferences } = await store.collections();
     const before = sent.length;
-    await preferences.updateOne({ _id: owner.uid }, { $set: { "settings.emailEnabled": false, "settings.browserEnabled": false } });
+    await preferences.updateOne({ _id: owner.uid }, { $set: { "settings.browserEnabled": false } });
     time = new Date("2026-12-01T13:00:00Z"); await worker.tick(); assert.equal(sent.length, before);
     await worker.stop();
 });
 
-test("SMTP transport delivers to a local inbox with working unsubscribe headers; Web Push encrypts payloads", async () => {
-    const messages = [];
-    const smtp = new SMTPServer({ authOptional: true, disabledCommands: ["AUTH", "STARTTLS"], onData(stream, session, callback) {
-        let raw = ""; stream.on("data", (chunk) => { raw += chunk; }); stream.on("end", () => { messages.push({ envelope: session.envelope, raw }); callback(); });
-    } });
-    await new Promise((resolve, reject) => { smtp.once("error", reject); smtp.listen(0, "127.0.0.1", resolve); });
-    const delivery = createDelivery({ NODE_ENV: "test", APP_PUBLIC_URL: "http://localhost:5173", SMTP_HOST: "127.0.0.1", SMTP_PORT: String(smtp.server.address().port), SMTP_FROM: "Greybox <sender@example.test>" });
-    try {
-        await delivery.email(owner.email, { title: "Time to leave", body: "Test commute", kind: "departure" }, "test-token", "test-id");
-        assert.equal(messages.length, 1); assert.equal(messages[0].envelope.rcptTo[0].address, owner.email);
-        assert.match(messages[0].raw, /List-Unsubscribe:/); assert.match(messages[0].raw, /test-token/); assert.match(messages[0].raw, /Test commute/);
-    } finally { delivery.close(); await new Promise((r) => smtp.close(r)); }
+test("Web Push keeps its configuration checks and encrypts payloads", async () => {
+    const env = { NODE_ENV: "production", APP_PUBLIC_URL: "https://greybox.example", VAPID_SUBJECT: "https://greybox.example/contact",
+        VAPID_PUBLIC_KEY: vapid.publicKey, VAPID_PRIVATE_KEY: vapid.privateKey, NOTIFICATIONS_ENABLED: "true" };
+    assert.deepEqual(deliveryConfig(env), config);
+    assert.equal(deliveryConfig({ ...env, APP_PUBLIC_URL: "http://greybox.example" }).browser, false);
+    await assert.rejects(createDelivery({ ...env, VAPID_PRIVATE_KEY: "" }).push(subscription(), {}), /PUSH_NOT_CONFIGURED/);
     const request = webPush.generateRequestDetails(subscription(), JSON.stringify({ title: "Private notification" }), { vapidDetails: { subject: "mailto:test@example.test", publicKey: vapid.publicKey, privateKey: vapid.privateKey } });
     assert.equal(request.method, "POST"); assert.equal(request.headers["Content-Encoding"], "aes128gcm");
     assert.equal(request.body.includes(Buffer.from("Private notification")), false);
@@ -334,24 +346,17 @@ test("service worker hides another account's notifications and opens only Greybo
     await work; assert.deepEqual(opened, ["https://greybox.example/#status"]);
 });
 
-test("changing an account email pauses the previously verified email destination", async () => {
-    const store = await freshStore();
-    await store.save(owner, { ...defaultPreferences(), emailEnabled: true }, null, []);
-    const state = await store.state({ ...owner, email: "changed@example.test", email_verified: false }, config);
-    assert.equal(state.settings.emailEnabled, false);
-    assert.equal((await (await store.collections()).preferences.findOne({ _id: owner.uid })).email, null);
-});
-
 test("concurrent workers share a lease and do not deliver the same queued job twice", async () => {
     const store = await freshStore();
-    await store.save(owner, { ...defaultPreferences(), emailEnabled: true, departure: { ...defaultPreferences().departure, enabled: true } }, null, []);
+    await store.subscribe(owner.uid, subscription("lease"), config.publicKey);
+    await store.save(owner, { ...defaultPreferences(), browserEnabled: true, departure: { ...defaultPreferences().departure, enabled: true } }, null, []);
     let release, entered;
     const waiting = new Promise((resolve) => { release = resolve; });
     const started = new Promise((resolve) => { entered = resolve; });
     let sends = 0;
     const options = { store, config, now: () => new Date("2026-11-30T13:00:00Z"),
         getAlerts: async () => ({ data: { alerts: [] }, meta: { stale: false } }),
-        delivery: { email: async () => { sends++; entered(); await waiting; } } };
+        delivery: { push: async () => { sends++; entered(); await waiting; } } };
     const first = createNotificationWorker(options), second = createNotificationWorker(options);
     const tick = first.tick(); await started; await second.tick(); release(); await tick;
     await second.tick(); assert.equal(sends, 1);

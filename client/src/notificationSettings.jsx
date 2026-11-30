@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from "react";
-import { sendEmailVerification } from "firebase/auth";
 import { useAccount } from "./accountContext.jsx";
 import { browserDeliveryStatus, browserPushSupported, connectBrowser, disconnectBrowser, notificationRequest, readNotificationConnection, sendBrowserTest } from "./notificationClient.js";
 import { getRouteStyle } from "./routeColors.js";
@@ -83,7 +82,6 @@ export default function NotificationSettings() {
     }
     const connected = !connectionUnavailable && state?.subscriptionIds.includes(deviceId);
     const dirty = state && !equal(draft, state.settings);
-    const hasChannels = draft?.browserEnabled || draft?.emailEnabled;
     const savedLines = session.profile?.savedCommutes.flatMap((item) => item.legs?.map((leg) => leg.routeId) ?? (item.routeId ? [item.routeId] : [])) ?? [];
     const watchedLines = draft ? [...new Set([...draft.routeIds, ...(draft.followSavedLines ? savedLines : [])])] : [];
 
@@ -106,7 +104,7 @@ export default function NotificationSettings() {
             <fieldset disabled={busy}>
                 {!state.delivery.workerEnabled && <p className="notification-settings__warning" role="status">Delivery is paused on this server. You can prepare your preferences; reminders start when the team enables the notification service.</p>}
                 <div className="notification-settings__section">
-                    <h3>How you'd like to hear from us</h3>
+                    <h3>Notification delivery</h3>
                     <div className="notification-settings__channel">
                         <div><strong>Browser notifications</strong><p>Updates on this device, even when the Greybox tab is closed. Browser and system restrictions may apply.</p>
                             <span className={`notification-settings__badge ${connected && state.settings.browserEnabled ? "is-on" : ""}`}>{!browserPushSupported() ? "Not supported here" : !state.delivery.browserConfigured ? "Setup needed" : connectionUnavailable ? "Connection not verified" : connected ? state.settings.browserEnabled ? "Connected" : draft.browserEnabled ? "Save to activate" : "Reminders off" : "Not connected"}</span>
@@ -130,24 +128,6 @@ export default function NotificationSettings() {
                     {state.subscriptionIds.length > 0 && <label className="notification-settings__check"><input type="checkbox" checked={draft.browserEnabled} onChange={(e) => change("browserEnabled", e.target.checked)} />Allow reminders on my connected browsers</label>}
                     {connectionUnavailable && <p className="notification-settings__hint" role="status">Could not verify this browser's connection. Refresh status before sending a test.</p>}
                     {!state.delivery.browserConfigured && <p className="notification-settings__hint">The team needs to configure browser delivery before you can connect a device.</p>}
-                    <div className="notification-settings__channel">
-                        <div><strong>Email reminders</strong><p>Account email: {state.email || "No account email"}. Verification is required before sending.</p>
-                            <span className={`notification-settings__badge ${draft.emailEnabled ? "is-on" : ""}`}>{!state.delivery.emailConfigured ? "Sender not connected" : !state.emailVerified ? "Verify email first" : draft.emailEnabled ? "Enabled" : "Off"}</span>
-                        </div>
-                        <label className="notification-settings__check"><input type="checkbox" checked={draft.emailEnabled} disabled={!state.delivery.emailConfigured || !state.emailVerified} onChange={(e) => change("emailEnabled", e.target.checked)} />Enable email</label>
-                    </div>
-                    {!state.delivery.emailConfigured && <p className="notification-settings__hint">An email sender has not been configured on this server yet. Browser reminders work independently.</p>}
-                    {!state.emailVerified && state.email && <div className="notification-settings__inline-actions">
-                        <button type="button" onClick={() => void action(async (current) => {
-                            await sendEmailVerification(user);
-                            if (current()) setNotice("Verification email sent. Open its link, then choose Check verification.");
-                        })}>Send verification email</button>
-                        <button type="button" onClick={() => void action(async (current) => {
-                            await user.reload(); await user.getIdToken(true);
-                            if (!current()) return;
-                            const next = await refreshState(); setNotice(next.emailVerified ? "Email verified. You can enable email reminders once the sender is connected." : "Email is not verified yet. Open the link in your inbox first.");
-                        })}>Check verification</button>
-                    </div>}
                 </div>
                 <div className="notification-settings__section">
                     <label className="notification-settings__check notification-settings__toggle"><input type="checkbox" checked={draft.alertsEnabled} onChange={(e) => change("alertsEnabled", e.target.checked)} /><strong>New service alerts</strong></label>
@@ -171,19 +151,19 @@ export default function NotificationSettings() {
                     {!draft.departure.days.length && <p className="notification-settings__warning">Choose at least one day.</p>}
                 </div>
                 <div className="notification-settings__footer">
-                    <p>{dirty ? "You have unsaved changes." : !hasChannels ? "All delivery channels are off." : "You can turn reminders off at any time."}</p>
+                    <p>{dirty ? "You have unsaved changes." : !draft.browserEnabled ? "Browser reminders are off." : "You can turn reminders off at any time."}</p>
                     <button className="notification-settings__primary" type="submit" disabled={!dirty || !draft.departure.days.length}>Save preferences</button>
                 </div>
                 {error && <p role="alert" className="notification-settings__error">{error}</p>}
                 {notice && <p role="status" className="notification-settings__notice">{notice}</p>}
                 <div className="notification-settings__testing">
-                    <h3>Check your connection</h3><p>Save your preferences before sending a test. Tests are limited to one per channel per minute.</p>
+                    <h3>Check your connection</h3><p>Save your preferences before sending a test. You can send one test per minute.</p>
                     <p>Sent means the delivery service accepted the message. Check browser receipt to confirm this browser received it. System notification settings and Focus mode can still hide banners.</p>
                     <div className="notification-settings__inline-actions">
-                        {["browser", "email"].map((channel) => <button type="button" key={channel} disabled={dirty || !state.delivery.workerEnabled || !state.delivery[`${channel}Configured`] || !state.settings[`${channel}Enabled`] || (channel === "browser" && !connected)} onClick={() => void action(async (current) => {
-                            const result = channel === "browser" ? await sendBrowserTest(user) : await notificationRequest(user, "/test", { method: "POST", body: JSON.stringify({ channel }) });
+                        <button type="button" disabled={dirty || !state.delivery.workerEnabled || !state.delivery.browserConfigured || !state.settings.browserEnabled || !connected} onClick={() => void action(async (current) => {
+                            const result = await sendBrowserTest(user);
                             if (current()) { setNotice(result.message); await refreshState(); }
-                        })}>Send test {channel === "browser" ? "notification" : "email"}</button>)}
+                        })}>Send test notification</button>
                         <button type="button" onClick={() => void action(async () => { await refreshState(); setNotice("Delivery status refreshed."); })}>Refresh status</button>
                         <button type="button" disabled={!connected} onClick={() => void action(async (current) => {
                             const result = await browserDeliveryStatus(user.uid);

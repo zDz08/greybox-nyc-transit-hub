@@ -162,6 +162,6 @@ Saved → Add commute saves the origin and destination stations. The first looku
 
 Copy `transfers.txt` from the same static GTFS release as `trips.txt` into `server/data/gtfs/`, then restart the server. Keep the service calendar current so it covers the queried dates.
 
-## 7. Browser and email reminders
+## 7. Browser reminders
 
-Settings → **Commute reminders** offers opt-in Web Push and email delivery for current line alerts and recurring departure reminders. New settings default to off. See [notification setup and verification](docs/notifications.md) for server configuration, HTTPS requirements, sender setup, and tests. Firebase verification/reset email is separate from the SMTP sender used for commute reminders.
+Settings → **Commute reminders** offers opt-in Web Push for current line alerts and recurring departure reminders. Reminders default to off. See [notification setup and verification](docs/notifications.md) for VAPID setup, HTTPS requirements, and tests.
