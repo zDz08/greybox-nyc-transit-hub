@@ -1,4 +1,5 @@
 import express from "express";
+import { fileURLToPath } from "node:url";
 import apiRoutes from "./routes/index.js"
 
 const app = express();
@@ -6,6 +7,11 @@ const app = express();
 app.use(express.json({limit: "100kb"}));
 
 app.use("/api", apiRoutes);
+
+if (process.env.NODE_ENV === "production") {
+    const clientDist = fileURLToPath(new URL("../../client/dist/", import.meta.url));
+    app.use(express.static(clientDist));
+}
 
 // Unmatched routes return JSON
 app.use((req, res) => {

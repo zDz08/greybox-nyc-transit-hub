@@ -36,6 +36,27 @@ function formatScheduleTime(value) {
     return scheduleTimeFormatter.format(new Date(value));
 }
 
+function stationForMarkerClick(event, stationsByMarker) {
+    const clicked = stationsByMarker.get(event.currentTarget);
+    if (event.detail === 0 || !window.matchMedia("(pointer: coarse)").matches) return clicked;
+
+    // Adjacent touch targets can overlap. Choose by distance to the visible dots.
+    let nearest = clicked;
+    let bestDistance = Infinity;
+    for (const marker of document.elementsFromPoint(event.clientX, event.clientY)) {
+        const station = stationsByMarker.get(marker);
+        if (!station || marker.dataset.disabled === "true") continue;
+        const box = marker.getBoundingClientRect();
+        const distance = Math.hypot(event.clientX - box.left - box.width / 2,
+            event.clientY - box.top - box.height / 2);
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            nearest = station;
+        }
+    }
+    return nearest;
+}
+
 function applyMarkerStatusClasses(element, station, accessibilityMode) {
     if (!accessibilityMode) {
         element.classList.remove("has-outage", "is-ada", "is-not-ada");
@@ -118,6 +139,7 @@ export default function TransitMap({
     const [stationStatus, setStationStatus] = useState("loading");
     const [selectedRouteId, setSelectedRouteId] = useState(null);
     const [routeShapesReady, setRouteShapesReady] = useState(false);
+    const [firstRoutesDrawn, setFirstRoutesDrawn] = useState(false);
     const [routeError, setRouteError] = useState("");
     const [stationRoutes, setStationRoutes] = useState(null);
     const [isZoomedOut, setIsZoomedOut] = useState(false);
@@ -290,13 +312,15 @@ export default function TransitMap({
                 const result = await response.json();
                 setStations(result.data.features);
 
+                const stationsByMarker = new WeakMap();
                 for (const station of result.data.features) {
                     const element = document.createElement("div");
                     element.className = "station-dot";
                     element.dataset.disabled = "true";
                     applyMarkerStatusClasses(element, station, false);
 
-                    element.addEventListener("click", () => {
+                    stationsByMarker.set(element, station);
+                    element.addEventListener("click", (event) => {
                         if (
                             map.getZoom() < STATION_INTERACTION_ZOOM ||
                             element.dataset.disabled === "true"
@@ -304,7 +328,7 @@ export default function TransitMap({
                             return;
                         }
 
-                        selectStation(station);
+                        selectStation(stationForMarkerClick(event, stationsByMarker));
                     });
 
                     new maplibregl.Marker({
@@ -373,17 +397,29 @@ export default function TransitMap({
         if (!map) return;
 
         let stopped = false;
-        let stopAutoRefresh;
+        let refreshTimer;
         let requestController;
+        let routesLoaded = false;
+        let retryDelay = 3000;
+
+        // Fetch the schedule while MapLibre loads the basemap. Only drawing needs the style.
+        let markStyleReady;
+        const styleReady = new Promise(resolve => { markStyleReady = resolve; });
+        if (map.isStyleLoaded()) markStyleReady();
+        else map.once("load", markStyleReady);
+
+        function checkFirstDraw() {
+            if (!stopped && map.getLayer("transit-routes-base") && map.isSourceLoaded("transit-routes")) {
+                setFirstRoutesDrawn(true);
+                map.off("render", checkFirstDraw);
+            }
+        }
 
         async function loadRouteShapes() {
-            if(stopped) return;
+            if (stopped) return;
 
             requestController = new AbortController();
-
-            const timeoutTimer = setTimeout(() => {
-                requestController.abort();
-            }, 15000);
+            const timeoutTimer = setTimeout(() => requestController.abort(), routesLoaded ? 15000 : 75000);
 
             try {
                 const response = await fetch("/api/transit/route-shapes", {
@@ -391,15 +427,14 @@ export default function TransitMap({
                     cache: "no-store",
                 });
 
-                if(!response.ok) {
-                    throw new Error(
-                        `Route shapes request failed: HTTP ${response.status}`
-                    );
+                if (!response.ok) {
+                    throw new Error(`Route shapes request failed: HTTP ${response.status}`);
                 }
 
                 const result = await response.json();
-
-                if(stopped) return;
+                clearTimeout(timeoutTimer);
+                await styleReady;
+                if (stopped) return;
 
                 if (
                     !result.stationRoutes ||
@@ -463,48 +498,37 @@ export default function TransitMap({
                 setStationDirections(result.stationDirections ?? {});
                 setStationRouteShapes(result.stationRouteShapes ?? {});
                 setRouteError("");
+                if (!routesLoaded) map.on("render", checkFirstDraw);
+                routesLoaded = true;
                 setRouteShapesReady(true);
             } catch (error) {
-                if(stopped) return;
-
+                if (stopped) return;
                 console.error("Failed to update route shapes:", error);
-
-                setRouteError(
-                    map.getSource("transit-routes")
-                        ? "Could not refresh routes. Showing the last loaded schedule."
-                        : "Could not load scheduled routes. Retrying automatically."
-                );
+                setRouteError(routesLoaded
+                    ? "Could not refresh routes. Showing the last loaded schedule."
+                    : "Could not load scheduled routes. Retrying automatically.");
             } finally {
                 clearTimeout(timeoutTimer);
+                if (!stopped) {
+                    refreshTimer = setTimeout(loadRouteShapes, routesLoaded ? 60000 : retryDelay);
+                    retryDelay = Math.min(retryDelay * 2, 30000);
+                }
             }
         }
 
-        function startTransitRefresh() {
-            if (stopped || stopAutoRefresh) return;
-
-            stopAutoRefresh = startAutoRefresh([
-                {
-                    name: "scheduled-service",
-                    run: loadRouteShapes,
-                },
-                {
-                    name: "realtime-arrivals",
-                    run: () => arrivalsRefreshRef.current?.(),
-                },
-            ]);
-        }
-
-        if (map.isStyleLoaded()) {
-            startTransitRefresh();
-        } else {
-            map.once("load", startTransitRefresh);
-        }
+        void loadRouteShapes();
+        const stopArrivals = startAutoRefresh([
+            { name: "realtime-arrivals", run: () => arrivalsRefreshRef.current?.() },
+        ]);
 
         return () => {
             stopped = true;
-            stopAutoRefresh?.();
+            clearTimeout(refreshTimer);
             requestController?.abort();
-            map.off("load", startTransitRefresh);
+            map.off("render", checkFirstDraw);
+            map.off("load", markStyleReady);
+            markStyleReady();
+            stopArrivals();
         };
     }, []);
 
@@ -830,10 +854,6 @@ export default function TransitMap({
         ? stationRoutes?.[selectedStation.properties.id] ?? []
         : [];
 
-    function isStationBlocked() {
-        return stationRoutes === null;
-    }
-
     const effectiveAdaOnly = accessibilityMode && adaOnly;
     const shouldShowResults =
         stationStatus === "ready" && searchOpen && (Boolean(query.trim()) || effectiveAdaOnly);
@@ -869,6 +889,8 @@ export default function TransitMap({
                     ref={searchRef}
                     onBlur={(event) => {
                         const next = event.relatedTarget;
+                        // A touch can blur the input without focusing the tapped button.
+                        if (!next) return;
                         const staysInSearch =
                             next instanceof Element &&
                             event.currentTarget.contains(next) &&
@@ -1025,12 +1047,13 @@ export default function TransitMap({
                                         <button
                                             key={station.properties.id}
                                             type="button"
-                                            disabled={isStationBlocked(station)}
                                             data-station-result
-                                                onClick={() => {
-                                                    selectStation(station);
-                                                    setSearchOpen(false);
-                                                }}
+                                            onMouseDown={event => event.preventDefault()}
+                                            onClick={() => {
+                                                selectStation(station);
+                                                setSearchOpen(false);
+                                                searchRef.current?.querySelector('input[type="search"]')?.blur();
+                                            }}
                                         >
                                             <StationSearchResult
                                                 name={station.properties.name}
@@ -1059,9 +1082,12 @@ export default function TransitMap({
                     !selectedStation &&
                     stationStatus === "ready" &&
                     stations.length > 0 &&
-                    !routeError
+                    firstRoutesDrawn && !routeError
                 }
             >
+                {!firstRoutesDrawn && !routeError && (
+                    <p role="status" className="route-selection__note">Loading subway lines…</p>
+                )}
                 {routeError && (
                     <p role="status" className="route-selection__note">
                         {routeError}

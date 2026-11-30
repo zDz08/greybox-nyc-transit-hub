@@ -35,14 +35,9 @@ self.addEventListener("push", (event) => {
         try { payload = event.data?.json(); } catch { return; }
         const owner = await ownerStore("readonly", (store) => store.get("uid"));
         if (!owner || payload?.uid !== owner || !["alert", "departure", "test"].includes(payload.kind)) return;
-        const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-        for (const client of clients) {
-            if (new URL(client.url).origin === self.location.origin) client.postMessage({
-                type: "GREYBOX_NOTIFICATION_RECEIVED", uid: owner, title: payload.title, body: payload.body, kind: payload.kind,
-            });
-        }
         await self.registration.showNotification(payload.title, {
-            body: payload.body, tag: payload.tag, data: { uid: owner, kind: payload.kind },
+            icon: "/greybox-wordmark-192.png",
+            body: payload.body, tag: payload.tag, data: { uid: owner, kind: payload.kind, alertId: payload.alertId },
         });
         await ownerStore("readwrite", (store) => store.put({ uid: owner, title: payload.title, receivedAt: new Date().toISOString() }, "lastReceipt"));
     })());
@@ -53,12 +48,14 @@ self.addEventListener("notificationclick", (event) => {
         const owner = await ownerStore("readonly", (store) => store.get("uid"));
         if (!owner || owner !== event.notification.data?.uid) return;
         const page = event.notification.data.kind === "alert" ? "status" : event.notification.data.kind === "departure" ? "saved" : "settings";
-        const url = `${self.location.origin}/#${page}`;
+        const alertId = page === "status" && typeof event.notification.data.alertId === "string"
+            ? event.notification.data.alertId : null;
+        const url = `${self.location.origin}/#${page}${alertId ? "?alert=" + encodeURIComponent(alertId) : ""}`;
         const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
         const client = clients.find((item) => new URL(item.url).origin === self.location.origin);
         if (client) {
             await client.focus();
-            client.postMessage({ type: "GREYBOX_OPEN", page });
+            client.postMessage({ type: "GREYBOX_OPEN", page, alertId });
         } else await self.clients.openWindow(url);
     })());
 });

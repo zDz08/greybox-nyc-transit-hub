@@ -15,6 +15,15 @@ const pages = [
     { id: "settings", label: "Settings" },
 ];
 
+function GreyboxWordmark() {
+    return (
+        <span className="greybox-wordmark">
+            <strong>Greybox</strong>
+            <span>NYC Transit Hub</span>
+        </span>
+    );
+}
+
 function NavigationIcon({ name }) {
     const paths = {
         map: "M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2V5z M9 3v16 M15 5v16",
@@ -41,18 +50,30 @@ function NavigationIcon({ name }) {
     );
 }
 
+function initialNotificationTarget() {
+    const [page, query] = window.location.hash.slice(1).split("?");
+    const alertId = page === "status" ? new URLSearchParams(query).get("alert") : null;
+    return { page: pages.some(item => item.id === page) ? page : "map", alertId };
+}
+
 function App() {
-    const [activePage, setActivePage] = useState(() => pages.some((page) => page.id === window.location.hash.slice(1)) ? window.location.hash.slice(1) : "map");
+    const [initialTarget] = useState(initialNotificationTarget);
+    const [activePage, setActivePage] = useState(initialTarget.page);
     const [requestedCommute, setRequestedCommute] = useState(null);
     const [stations, setStations] = useState([]);
     const [accessibilityMode, setAccessibilityMode] = useState(false);
     const [adaOnly, setAdaOnly] = useState(false);
-    const [statusRequest, setStatusRequest] = useState(null);
+    const [statusRequest, setStatusRequest] = useState(() =>
+        initialTarget.alertId ? { alertId: initialTarget.alertId, tab: "auto" } : null
+    );
+    const [notificationClick, setNotificationClick] = useState(0);
 
     useEffect(() => {
         const openNotification = (event) => {
             if (event.data?.type === "GREYBOX_OPEN" && pages.some((page) => page.id === event.data.page)) {
-                setStatusRequest(null);
+                const { page, alertId } = event.data;
+                setStatusRequest(page === "status" && alertId ? { alertId, tab: "auto" } : null);
+                setNotificationClick(count => count + 1);
                 setActivePage(event.data.page);
             }
         };
@@ -69,8 +90,7 @@ function App() {
         <div className="app-shell">
             <nav className="app-nav" aria-label="Main navigation">
                 <div className="app-brand">
-                    <strong>Greybox</strong>
-                    <span>NYC Transit Hub</span>
+                    <GreyboxWordmark />
                 </div>
 
                 <div className="app-nav__items">
@@ -79,6 +99,7 @@ function App() {
                             key={page.id}
                             type="button"
                             className="app-nav__button"
+                            aria-label={page.label}
                             aria-current={
                                 activePage === page.id ? "page" : undefined
                             }
@@ -87,8 +108,14 @@ function App() {
                                 setActivePage(page.id);
                             }}
                         >
+                            {page.id === "map" && (
+                                <span className="mobile-map-wordmark" aria-hidden="true">
+                                    <strong>G</strong>
+                                    <span>Greybox</span>
+                                </span>
+                            )}
                             <NavigationIcon name={page.id} />
-                            <span>{page.label}</span>
+                            <span className={page.id === "map" ? "map-nav-label" : undefined}>{page.label}</span>
                         </button>
                     ))}
                 </div>
@@ -145,7 +172,7 @@ function App() {
                         </header>
 
                         <ServiceStatus
-                            key={statusRequest ? `${statusRequest.routeId}:${statusRequest.tab}` : "all"}
+                            key={statusRequest ? `${notificationClick}:${statusRequest.routeId ?? ""}:${statusRequest.tab}:${statusRequest.alertId ?? ""}` : "all"}
                             initialRouteId={statusRequest?.routeId}
                             initialTab={statusRequest?.tab}
                             onSignIn={() => setActivePage("settings")}

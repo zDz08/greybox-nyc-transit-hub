@@ -1,4 +1,4 @@
-import React, { useId, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import StationSearchResult from "./stationSearchResult.jsx";
 import { isAdaStepFree, stationAccessibilityLabels } from "./stationAccessibility.js";
 import { matchingStations } from "./stationSearch.js";
@@ -9,6 +9,7 @@ export default function SavedStationField({
     const [query, setQuery] = useState("");
     const [open, setOpen] = useState(false);
     const id = useId();
+    const field = useRef(null);
     const input = useRef(null);
     const results = useRef(null);
     const value = selected?.name ?? query;
@@ -18,10 +19,19 @@ export default function SavedStationField({
             station => !adaOnly || isAdaStepFree(station.accessibility))
         : [];
 
+    useEffect(() => {
+        if (!open) return;
+        function closeOutside(event) {
+            if (!field.current?.contains(event.target)) setOpen(false);
+        }
+        document.addEventListener("pointerdown", closeOutside, true);
+        return () => document.removeEventListener("pointerdown", closeOutside, true);
+    }, [open]);
+
     return (
-        <div className="saved-station-field"
+        <div className="saved-station-field" ref={field}
             onBlur={event => {
-                if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+                if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
             }}
             onKeyDown={event => {
                 if (event.key === "Escape" && open) {
@@ -56,7 +66,7 @@ export default function SavedStationField({
                             ? stationAccessibilityLabels(station.accessibility, true)
                             : [];
                         return (
-                            <button key={station.id} type="button" onClick={() => {
+                            <button key={station.id} type="button" onMouseDown={event => event.preventDefault()} onClick={() => {
                                 onSelect(station);
                                 setQuery(station.name);
                                 input.current.focus();
