@@ -36,6 +36,27 @@ function formatScheduleTime(value) {
     return scheduleTimeFormatter.format(new Date(value));
 }
 
+function stationForMarkerClick(event, stationsByMarker) {
+    const clicked = stationsByMarker.get(event.currentTarget);
+    if (event.detail === 0 || !window.matchMedia("(pointer: coarse)").matches) return clicked;
+
+    // Adjacent touch targets can overlap. Choose by distance to the visible dots.
+    let nearest = clicked;
+    let bestDistance = Infinity;
+    for (const marker of document.elementsFromPoint(event.clientX, event.clientY)) {
+        const station = stationsByMarker.get(marker);
+        if (!station || marker.dataset.disabled === "true") continue;
+        const box = marker.getBoundingClientRect();
+        const distance = Math.hypot(event.clientX - box.left - box.width / 2,
+            event.clientY - box.top - box.height / 2);
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            nearest = station;
+        }
+    }
+    return nearest;
+}
+
 function applyMarkerStatusClasses(element, station, accessibilityMode) {
     if (!accessibilityMode) {
         element.classList.remove("has-outage", "is-ada", "is-not-ada");
@@ -118,6 +139,7 @@ export default function TransitMap({
     const [stationStatus, setStationStatus] = useState("loading");
     const [selectedRouteId, setSelectedRouteId] = useState(null);
     const [routeShapesReady, setRouteShapesReady] = useState(false);
+    const [firstRoutesDrawn, setFirstRoutesDrawn] = useState(false);
     const [routeError, setRouteError] = useState("");
     const [stationRoutes, setStationRoutes] = useState(null);
     const [isZoomedOut, setIsZoomedOut] = useState(false);
@@ -290,13 +312,15 @@ export default function TransitMap({
                 const result = await response.json();
                 setStations(result.data.features);
 
+                const stationsByMarker = new WeakMap();
                 for (const station of result.data.features) {
                     const element = document.createElement("div");
                     element.className = "station-dot";
                     element.dataset.disabled = "true";
                     applyMarkerStatusClasses(element, station, false);
 
-                    element.addEventListener("click", () => {
+                    stationsByMarker.set(element, station);
+                    element.addEventListener("click", (event) => {
                         if (
                             map.getZoom() < STATION_INTERACTION_ZOOM ||
                             element.dataset.disabled === "true"
@@ -304,7 +328,7 @@ export default function TransitMap({
                             return;
                         }
 
-                        selectStation(station);
+                        selectStation(stationForMarkerClick(event, stationsByMarker));
                     });
 
                     new maplibregl.Marker({
@@ -383,6 +407,13 @@ export default function TransitMap({
         const styleReady = new Promise(resolve => { markStyleReady = resolve; });
         if (map.isStyleLoaded()) markStyleReady();
         else map.once("load", markStyleReady);
+
+        function checkFirstDraw() {
+            if (!stopped && map.getLayer("transit-routes-base") && map.isSourceLoaded("transit-routes")) {
+                setFirstRoutesDrawn(true);
+                map.off("render", checkFirstDraw);
+            }
+        }
 
         async function loadRouteShapes() {
             if (stopped) return;
@@ -467,6 +498,7 @@ export default function TransitMap({
                 setStationDirections(result.stationDirections ?? {});
                 setStationRouteShapes(result.stationRouteShapes ?? {});
                 setRouteError("");
+                if (!routesLoaded) map.on("render", checkFirstDraw);
                 routesLoaded = true;
                 setRouteShapesReady(true);
             } catch (error) {
@@ -493,6 +525,7 @@ export default function TransitMap({
             stopped = true;
             clearTimeout(refreshTimer);
             requestController?.abort();
+            map.off("render", checkFirstDraw);
             map.off("load", markStyleReady);
             markStyleReady();
             stopArrivals();
@@ -1049,9 +1082,12 @@ export default function TransitMap({
                     !selectedStation &&
                     stationStatus === "ready" &&
                     stations.length > 0 &&
-                    !routeError
+                    firstRoutesDrawn && !routeError
                 }
             >
+                {!firstRoutesDrawn && !routeError && (
+                    <p role="status" className="route-selection__note">Loading subway lines…</p>
+                )}
                 {routeError && (
                     <p role="status" className="route-selection__note">
                         {routeError}

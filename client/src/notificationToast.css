@@ -1,8 +1,0 @@
-.notification-toast { position: fixed; top: 20px; right: 20px; z-index: 10000; display: flex; gap: 16px; width: min(400px, calc(100vw - 32px)); box-sizing: border-box; padding: 20px; border: 1px solid #78623b; border-left: 4px solid #ffc247; border-radius: 14px; background: #19222d; color: #edf2f8; box-shadow: 0 12px 40px #0007; font-family: inherit; }
-.notification-toast__label { display: block; margin-bottom: 10px; color: #ffce72; font-size: 10px; letter-spacing: .08em; }
-.notification-toast strong { display: block; font-size: 16px; line-height: 1.4; }
-.notification-toast p { margin: 8px 0; font-size: 14px; line-height: 1.5; }
-.notification-toast small { display: block; color: #aebdce; font-size: 12px; line-height: 1.5; }
-.notification-toast button { align-self: flex-start; border: 0; background: transparent; color: #cbd6e3; padding: 0 4px; cursor: pointer; font-size: 24px; line-height: 1; }
-.notification-toast button:focus-visible { outline: 2px solid #ffc247; outline-offset: 4px; }
-@media (max-width: 540px) { .notification-toast { top: 12px; right: 16px; } }

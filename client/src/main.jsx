@@ -50,18 +50,30 @@ function NavigationIcon({ name }) {
     );
 }
 
+function initialNotificationTarget() {
+    const [page, query] = window.location.hash.slice(1).split("?");
+    const alertId = page === "status" ? new URLSearchParams(query).get("alert") : null;
+    return { page: pages.some(item => item.id === page) ? page : "map", alertId };
+}
+
 function App() {
-    const [activePage, setActivePage] = useState(() => pages.some((page) => page.id === window.location.hash.slice(1)) ? window.location.hash.slice(1) : "map");
+    const [initialTarget] = useState(initialNotificationTarget);
+    const [activePage, setActivePage] = useState(initialTarget.page);
     const [requestedCommute, setRequestedCommute] = useState(null);
     const [stations, setStations] = useState([]);
     const [accessibilityMode, setAccessibilityMode] = useState(false);
     const [adaOnly, setAdaOnly] = useState(false);
-    const [statusRequest, setStatusRequest] = useState(null);
+    const [statusRequest, setStatusRequest] = useState(() =>
+        initialTarget.alertId ? { alertId: initialTarget.alertId, tab: "auto" } : null
+    );
+    const [notificationClick, setNotificationClick] = useState(0);
 
     useEffect(() => {
         const openNotification = (event) => {
             if (event.data?.type === "GREYBOX_OPEN" && pages.some((page) => page.id === event.data.page)) {
-                setStatusRequest(null);
+                const { page, alertId } = event.data;
+                setStatusRequest(page === "status" && alertId ? { alertId, tab: "auto" } : null);
+                setNotificationClick(count => count + 1);
                 setActivePage(event.data.page);
             }
         };
@@ -98,7 +110,8 @@ function App() {
                         >
                             {page.id === "map" && (
                                 <span className="mobile-map-wordmark" aria-hidden="true">
-                                    <GreyboxWordmark />
+                                    <strong>G</strong>
+                                    <span>Greybox</span>
                                 </span>
                             )}
                             <NavigationIcon name={page.id} />
@@ -159,7 +172,7 @@ function App() {
                         </header>
 
                         <ServiceStatus
-                            key={statusRequest ? `${statusRequest.routeId}:${statusRequest.tab}` : "all"}
+                            key={statusRequest ? `${notificationClick}:${statusRequest.routeId ?? ""}:${statusRequest.tab}:${statusRequest.alertId ?? ""}` : "all"}
                             initialRouteId={statusRequest?.routeId}
                             initialTab={statusRequest?.tab}
                             onSignIn={() => setActivePage("settings")}

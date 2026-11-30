@@ -28,9 +28,12 @@ export default function ServiceStatus({ initialRouteId = "", initialTab = "curre
     const { result, error } = useServiceAlerts();
     const { session, reloadProfile } = useAccount();
     const [routeId, setRouteId] = useState(initialRouteId);
-    const [tab, setTab] = useState(initialTab);
+    const [selectedTab, setTab] = useState(initialTab);
 
     const alerts = result?.data.alerts ?? [];
+
+    const targetAlert = initialAlertId ? alerts.find(alert => alert.id === initialAlertId) : null;
+    const tab = selectedTab === "auto" ? (targetAlert?.status ?? "current") : selectedTab;
 
     const savedRoutes = new Set(
         session.status === "ready"
@@ -167,7 +170,7 @@ export default function ServiceStatus({ initialRouteId = "", initialTab = "curre
             )}
 
             {initialAlertId && result &&
-                !alerts.some((alert) => alert.id === initialAlertId) && (
+                !targetAlert && (
                     <p role="status">This alert is no longer in the MTA feed.</p>
                 )}
 
