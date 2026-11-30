@@ -447,14 +447,14 @@ export default function StationArrivals({
                         </span>
                     </div>
 
-                    {selectedArrival.path?.source === "inferred-from-reported-stops" && (
-                        <p role="status" className="route-selection__note">
-                            {selectedArrival.path.usesStraightSegments
-                                ? "Unconfirmed track segments are shown as straight lines."
-                                : "Map path estimated from reported stops and scheduled tracks."}
-                            {selectedArrival.path.status === "partial" && " Endpoint coordinates are incomplete."}
-                        </p>
-                    )}
+                    {selectedArrival.path?.source === "inferred-from-reported-stops" &&
+                        (!selectedArrival.path.usesStraightSegments || selectedArrival.path.status === "partial") && (
+                            <p role="status" className="route-selection__note">
+                                {!selectedArrival.path.usesStraightSegments &&
+                                    "Map path estimated from reported stops and scheduled tracks."}
+                                {selectedArrival.path.status === "partial" && " Endpoint coordinates are incomplete."}
+                            </p>
+                        )}
 
                     {selectedArrival.path?.status !== "partial" && selectedArrival.path?.status !== "matched" &&
                         selectedArrival.path?.status !== "single-stop" && (

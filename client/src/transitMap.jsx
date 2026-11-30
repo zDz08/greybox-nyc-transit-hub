@@ -12,7 +12,12 @@ import StationArrivals from "./stationArrivals.jsx";
 import { AccessibilityPage, StationInfoOnly } from "./stationInfoLinks.jsx";
 import AccessibilityDetails from "./accessibilityDetails.jsx";
 
-const MAP_MIN_ZOOM = 12;
+const MAP_MIN_ZOOM = 11.75;
+// Leave room around the outermost stations, including Staten Island.
+const MAP_BOUNDS = [
+    [-74.33, 40.44],
+    [-73.66, 40.98],
+];
 const STATION_INTERACTION_ZOOM = 12.5;
 const MAP_MAX_ZOOM = 16;
 
@@ -227,6 +232,7 @@ export default function TransitMap({
             center: [-73.989, 40.746],
             zoom: 12.5,
             minZoom: MAP_MIN_ZOOM,
+            maxBounds: MAP_BOUNDS,
             maxZoom: MAP_MAX_ZOOM,
             attributionControl: false,
         });
