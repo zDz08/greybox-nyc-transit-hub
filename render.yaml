@@ -1,0 +1,39 @@
+services:
+  - type: web
+    name: greybox
+    runtime: node
+    region: virginia
+    plan: free
+    branch: deploy/render-greybox
+    buildCommand: bash scripts/render-build.sh
+    startCommand: APP_PUBLIC_URL="$RENDER_EXTERNAL_URL" npm start --prefix server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: TRANSIT_DATA_MODE
+        value: open-data
+      - key: NOTIFICATIONS_ENABLED
+        value: "true"
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB_NAME
+        sync: false
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: VITE_FIREBASE_API_KEY
+        sync: false
+      - key: VITE_FIREBASE_AUTH_DOMAIN
+        sync: false
+      - key: VITE_FIREBASE_PROJECT_ID
+        sync: false
+      - key: VITE_FIREBASE_APP_ID
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false
