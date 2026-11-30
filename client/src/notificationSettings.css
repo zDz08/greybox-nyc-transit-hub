@@ -14,7 +14,8 @@
 .account .notification-settings fieldset { display: block; padding: 0; margin: 0; border: 0; min-width: 0; }
 .notification-settings__section, .notification-settings__testing, .notification-settings__body { padding: 26px 30px; border-top: 1px solid #2c3743; }
 .account .notification-settings button { min-height: 40px; padding: 9px 13px; border-color: #3c4856; background: #202b37; color: #d8e1ed; font-size: 12px; font-weight: 500; }
-.account .notification-settings button:hover { background: #2b3847; }
+.account .notification-settings button:enabled:hover { background: #2b3847; }
+.account .notification-settings button:disabled { cursor: default; }
 .notification-settings__channel { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 18px 0; }
 .notification-settings__channel > div { flex: 1; min-width: 0; }
 .notification-settings__channel > button { flex-shrink: 0; }
@@ -39,7 +40,7 @@
 .account .notification-settings__days button[aria-pressed="true"] { border-color: #806337; color: #ffdc9b; background: #3f311e; }
 .notification-settings__footer { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 22px 30px; border-top: 1px solid #2c3743; background: #00000014; }
 .account .notification-settings button.notification-settings__primary { min-height: 44px; background: #ffc247; color: #151b22; font-size: 13px; font-weight: 600; }
-.account .notification-settings button.notification-settings__primary:hover { background: #ffd178; }
+.account .notification-settings button.notification-settings__primary:enabled:hover { background: #ffd178; }
 .account .notification-settings .notification-settings__error, .account .notification-settings .notification-settings__notice, .account .notification-settings .notification-settings__warning { margin: 16px 30px; padding: 12px 14px; border: 1px solid #6e443d; border-radius: 10px; background: #302322; color: #ffc2b8; }
 .account .notification-settings .notification-settings__warning { background: #29241c; border-color: #665236; color: #edc57e; }
 .account .notification-settings .notification-settings__notice { background: #1c2b24; border-color: #385547; color: #b6dfc7; }
