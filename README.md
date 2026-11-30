@@ -1,26 +1,41 @@
 # Greybox | NYC Transit Hub
 
-Greybox helps New York City subway commuters answer three questions: when is my next train, where will it stop, and what service changes could affect my commute?
+[Open Greybox](https://greybox-7ob0.onrender.com/)
+
+Greybox helps NYC subway riders check when their train will arrive, see which stops it will serve, and find service changes that affect their trip. Open the map or browse service alerts as a guest. Sign in to save commutes and set reminders.
 
 ## Using Greybox
 
 | Page | What you can do |
 | --- | --- |
-| **Map** | Search for a station, choose a line and direction, and select an upcoming train to see its reported remaining stops and path. Turn on accessibility information to see step-free access and equipment outages. |
-| **Saved** | Bookmark a station and direction for quick access, or save an origin and destination to compare scheduled routes. Options include earliest arrival, fewest transfers, and up to two alternatives when available. |
-| **Status** | Browse current disruptions and upcoming service changes. Filter by subway line or by saved lines. |
-| **Settings** | Manage your account and opt in to browser notifications for line alerts and recurring departure reminders. |
+| **Map** | Search for a station or tap its dot. Pick a line and direction, then select an arriving train to see its reported remaining stops and path. Turn on accessibility information to check step-free access and elevator or escalator outages. |
+| **Saved** | Bookmark a station and direction, or save an origin and destination. Compare scheduled journeys by earliest arrival or fewest transfers, with up to two alternatives when available. |
+| **Status** | Browse current disruptions and upcoming service changes. Filter by line or use the lines from your saved station directions. |
+| **Settings** | Manage your account, follow lines for service alerts, and choose the days and time for a recurring departure reminder. Reminder times use New York time. |
 
-You can browse the map and service status without signing in. Sign in to keep favorites and configure personal reminders.
+On phones, tap **Greybox** at the bottom left to return to the map. Station dots have larger touch targets. If two targets overlap, tapping selects the nearest eligible dot. On the first visit, **Loading subway lines…** appears while the route layer is being drawn. Slow or failed route requests retry automatically.
 
-**Live arrivals and route planning use different data.** The station card shows predictions reported by the MTA. A missing prediction does not establish that a train is cancelled or a station is skipped. On the map, a straight connection between stops may approximate the track. The Saved route planner uses the New York service calendar and scheduled stop times when you generate routes; it does not recalculate travel times from live delays. Check service notices before choosing an itinerary.
+**Reading the map and planner.** Station cards use MTA arrival predictions. A missing prediction alone cannot tell you whether a train is cancelled or will skip a stop. The map may draw a straight segment where the track geometry is unavailable. The Saved planner uses the New York service calendar and scheduled stop times, so check **Status** for disruptions before choosing a journey.
+
+## Mobile notifications
+
+| Device | How to enable notifications |
+| --- | --- |
+| **iPhone or iPad with iOS/iPadOS 16.4 or later** | Open Greybox, choose **Share → Add to Home Screen**, and enable **Open as Web App** if offered. Launch Greybox from that icon and sign in. |
+| **Android with Chrome** | Open Greybox in a regular Chrome tab and sign in. You can also install Greybox from the Chrome menu. If you previously blocked notifications, allow them for Greybox in Chrome’s site settings. |
+
+1. Open **Settings → Commute reminders → Enable this browser** and allow notifications on this device.
+2. Choose the subway lines to follow or set a departure time and days. Select **Save preferences**.
+3. Select **Send test notification**, then **Check browser receipt** to confirm delivery to this browser.
+
+Reminders appear as system notifications. Tapping a service alert opens **Status** and highlights the matching MTA bulletin. If it has expired, Greybox tells you it has left the feed. A departure reminder opens **Saved**, and a test notification opens **Settings**.
 
 ## Run locally
 
 Use Node.js **24.x** and npm. From a terminal:
 
 ```bash
-git clone https://github.com/zDz08/greybox-nyc-transit-hub.git
+git clone --branch deploy/render-greybox https://github.com/zDz08/greybox-nyc-transit-hub.git
 cd greybox-nyc-transit-hub
 npm ci --prefix server
 npm ci --prefix client
@@ -50,19 +65,16 @@ Open the URL printed by Vite (normally <http://localhost:5173>). To check that E
 
 Keep database credentials, service account keys, and VAPID private keys out of Git and out of the frontend bundle.
 
-## Production build
+## Render deployment
 
-From the repository root, build the frontend and install the API dependencies:
+The release runs as one Render web service from the `deploy/render-greybox` branch. Express serves the built React app and the API from the same domain. The deployment configuration is in [render.yaml](render.yaml).
 
-```bash
-(cd client && npm ci && npx vite build)
-npm ci --omit=dev --prefix server
-```
+1. Create a Render Blueprint from the release branch. Enter the Firebase web app’s four `VITE_FIREBASE_*` values, the matching `FIREBASE_PROJECT_ID`, the MongoDB URI and database name, and the VAPID keys and contact listed in the Blueprint. Keep the same VAPID key pair across deployments.
+2. Add the service’s outbound IP ranges (**Render → Connect → Outbound**) to the MongoDB Atlas project’s **IP Access List** so users can load their saved commutes and notification preferences.
+3. Deploy the Blueprint. The [build script](scripts/render-build.sh) builds the frontend, installs the server dependencies, downloads the MTA subway timetable, and generates matching route shapes. Render starts Express with the public service URL configured for Web Push.
 
-Serve `client/dist/` over HTTPS. Set the production environment variables on the API host, include the GTFS files and generated shapes, then start Express with `npm start --prefix server`. The production start command reads the host environment; it does not load the local development env file.
-
-For a Firebase Hosting frontend with a Cloud Run backend, route `/api/**` to Express **before** the single-page fallback to `/index.html`. Set `APP_PUBLIC_URL` to the public frontend origin if enabling push. Verify the deployment by opening `/api/health` on the public frontend domain, then looking up a train and generating a saved route.
+After deployment, check the [health endpoint](https://greybox-7ob0.onrender.com/api/health), open a station on the map, then sign in and load **Saved** to verify the database connection. On the free Render instance, the first visit after inactivity can take longer. Scheduled reminders may be missed while the service is asleep.
 
 ## Data sources
 
-Subway schedules, arrival predictions, service alerts, and accessibility information come from the Metropolitan Transportation Authority. Greybox is an independent project and is not an official MTA application.
+Station locations come from NY Open Data. Subway schedules, arrival predictions, service alerts, and elevator and escalator information come from the Metropolitan Transportation Authority. Greybox is an independent project and is not an official MTA application.
