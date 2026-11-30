@@ -15,6 +15,15 @@ const pages = [
     { id: "settings", label: "Settings" },
 ];
 
+function GreyboxWordmark() {
+    return (
+        <span className="greybox-wordmark">
+            <strong>Greybox</strong>
+            <span>NYC Transit Hub</span>
+        </span>
+    );
+}
+
 function NavigationIcon({ name }) {
     const paths = {
         map: "M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2V5z M9 3v16 M15 5v16",
@@ -69,8 +78,7 @@ function App() {
         <div className="app-shell">
             <nav className="app-nav" aria-label="Main navigation">
                 <div className="app-brand">
-                    <strong>Greybox</strong>
-                    <span>NYC Transit Hub</span>
+                    <GreyboxWordmark />
                 </div>
 
                 <div className="app-nav__items">
@@ -87,6 +95,11 @@ function App() {
                                 setActivePage(page.id);
                             }}
                         >
+                            {page.id === "map" && (
+                                <span className="mobile-map-wordmark" aria-hidden="true">
+                                    <GreyboxWordmark />
+                                </span>
+                            )}
                             <NavigationIcon name={page.id} />
                             <span>{page.label}</span>
                         </button>

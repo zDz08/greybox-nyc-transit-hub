@@ -82,6 +82,37 @@ input:focus-visible {
     display: none;
 }
 
+.greybox-wordmark {
+    display: inline-grid;
+    gap: 0.167em;
+    text-align: left;
+    white-space: nowrap;
+    line-height: 1.1;
+}
+
+.greybox-wordmark strong {
+    font-weight: 700;
+    letter-spacing: -0.04em;
+}
+
+.greybox-wordmark > span {
+    font-size: 0.5em;
+    font-weight: 400;
+    color: var(--app-muted);
+    letter-spacing: normal;
+}
+
+.mobile-map-wordmark {
+    display: grid;
+    align-items: center;
+    min-height: 24px;
+    font-size: 15px;
+}
+
+.mobile-map-wordmark + svg {
+    display: none;
+}
+
 .app-nav__items {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -422,14 +453,17 @@ input:focus-visible {
         margin-bottom: 32px;
     }
 
-    .app-brand strong {
+    .app-brand .greybox-wordmark {
         font-size: 1.5rem;
-        letter-spacing: -0.04em;
+        line-height: normal;
     }
 
-    .app-brand span {
-        color: var(--app-muted);
-        font-size: 0.75rem;
+    .mobile-map-wordmark {
+        display: none;
+    }
+
+    .mobile-map-wordmark + svg {
+        display: block;
     }
 
     .app-nav__items {

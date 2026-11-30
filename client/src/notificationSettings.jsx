@@ -16,6 +16,7 @@ export default function NotificationSettings() {
         (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     const needsHomeScreen = appleMobile && !navigator.standalone &&
         !window.matchMedia("(display-mode: standalone)").matches;
+    const androidChrome = /Android/.test(navigator.userAgent) && /Chrome\//.test(navigator.userAgent);
     const canEnablePush = !needsHomeScreen && browserPushSupported();
     const [state, setState] = useState(null);
     const [draft, setDraft] = useState(null);
@@ -131,6 +132,15 @@ export default function NotificationSettings() {
                         })}>{connected ? "Disconnect this browser" : "Enable this browser"}</button>
                     </div>
                     {needsHomeScreen && <p className="notification-settings__hint">On iOS or iPadOS 16.4 or later, choose Share → Add to Home Screen. If offered, turn on Open as Web App. Open Greybox from the new icon, sign in, and choose Enable this browser.</p>}
+                    {androidChrome && !connected && state.delivery.browserConfigured && (
+                        <p className="notification-settings__hint">
+                            {canEnablePush && Notification.permission === "denied"
+                                ? "Allow notifications for Greybox in Chrome’s site settings, then return here to connect."
+                                : canEnablePush
+                                    ? "Tap Enable this browser and allow notifications. You can also install Greybox from Chrome’s menu."
+                                    : "Open Greybox in a regular Chrome tab to enable notifications."}
+                        </p>
+                    )}
                     {state.subscriptionIds.length > 0 && <label className="notification-settings__check"><input type="checkbox" checked={draft.browserEnabled} onChange={(e) => change("browserEnabled", e.target.checked)} />Allow reminders on my connected browsers</label>}
                     {connectionUnavailable && <p className="notification-settings__hint" role="status">Could not verify this browser's connection. Refresh status before sending a test.</p>}
                     {!state.delivery.browserConfigured && <p className="notification-settings__hint">The team needs to configure browser delivery before you can connect a device.</p>}

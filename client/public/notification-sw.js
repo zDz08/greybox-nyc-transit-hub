@@ -42,6 +42,7 @@ self.addEventListener("push", (event) => {
             });
         }
         await self.registration.showNotification(payload.title, {
+            icon: "/greybox-wordmark-192.png",
             body: payload.body, tag: payload.tag, data: { uid: owner, kind: payload.kind },
         });
         await ownerStore("readwrite", (store) => store.put({ uid: owner, title: payload.title, receivedAt: new Date().toISOString() }, "lastReceipt"));
