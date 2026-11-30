@@ -544,12 +544,12 @@ export default function TransitMap({
         }
 
         const geometry =
-            activeTrip?.path?.status === "matched"
+            ["matched", "partial"].includes(activeTrip?.path?.status)
                 ? activeTrip.path.geometry
                 : null;
 
         const tripData =
-            hasTripSelection && geometry?.type === "LineString"
+            hasTripSelection && ["LineString", "MultiLineString"].includes(geometry?.type)
                 ? {
                     type: "FeatureCollection",
                     features: [
